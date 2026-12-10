@@ -21,12 +21,19 @@
     <depends>com.intellij.modules.platform</depends>
 
 
-    <!-- Extensions defined by the plugin.
-         Read more: https://plugins.jetbrains.com/docs/intellij/plugin-extension-points.html -->
+    <!-- Extensions defined by the plugin. -->
     <extensions defaultExtensionNs="com.intellij">
         <!-- If the plugin is published on JetBrains Marketplace, errors reported by users are available on the plugin page.
              See https://plugins.jetbrains.com/docs/marketplace/error-handler.html#developers-side for details. -->
         <errorHandler implementation="com.intellij.diagnostic.JetBrainsMarketplaceErrorReportSubmitter"/>
+
+        <!-- Tool windows -->
+        <toolWindow id="ElasticConnections" anchor="left" secondary="true">
+            <factoryClass>app.elastic.esplugin.ui.ConnectionsToolWindowFactory</factoryClass>
+        </toolWindow>
+
+        <!-- Settings -->
+        <configurable provider="app.elastic.esplugin.settings.ConnectionSettingsConfigurable" id="elasticsearch.settings" />
     </extensions>
 
     <!-- Application-level services -->
@@ -38,13 +45,6 @@
             <implementation-class>app.elastic.esplugin.settings.PasswordSafeService</implementation-class>
         </component>
     </application-components>
-
-    <!-- Tool windows -->
-    <extensions defaultExtensionNs="com.intellij">
-        <toolWindow id="ElasticConnections" anchor="left" secondary="true">
-            <factoryClass>app.elastic.esplugin.ui.ConnectionsToolWindowFactory</factoryClass>
-        </toolWindow>
-    </extensions>
 
     <!-- Actions -->
     <actions>
