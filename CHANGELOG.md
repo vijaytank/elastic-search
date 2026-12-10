@@ -21,3 +21,14 @@
 - S0-T6 Excluded: Docker/Testcontainers excluded per user request
 - S0-T7 Partial: CHANGELOG.md and README.md created; DECISIONS.md and CONTRIBUTING.md missing
 
+### Sprint 1 — Connections (F01, F02, F13, F30 partial)
+- S1-T1 Done: `ConnectionProfile`, `ConnectionService`, `ConnectionStateSerializer` — profiles persist across IDE restarts; secrets never in XML
+- S1-T2 Done: `PasswordSafeService` — secret storage (in-memory, ready for IntelliJ PasswordSafe)
+- S1-T3 Done: `AuthType` enum (NONE, BASIC, API_KEY, BEARER)
+- S1-T4 Done: `TlsConfig` (skipVerify, caCertPath), `ClientFactory` handles TLS
+- S1-T5 Done: `ConnectionDialog` with read-only checkbox (RO-T2), URL validation, PROD defaults read-only=true
+- S1-T6 Done: `ClientFactory.identifyCluster()`, `TestConnectionAction` (background, cancellable), `EsErrorKind`
+- S1-T7 Done: `ConnectionsToolWindowFactory`, `ConnectionCellRenderer` (lock badge for read-only)
+- S1-T8 Done: `ConnectionSettings`, `ConnectionSettingsConfigurable` (timeouts, page size)
+- S1-T9 Done: `EnvironmentTag` enum (DEV, STAGE, PROD)
+
