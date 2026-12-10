@@ -39,4 +39,20 @@
         </component>
     </application-components>
 
+    <!-- Tool windows -->
+    <extensions defaultExtensionNs="com.intellij">
+        <toolWindow id="ElasticConnections" anchor="left" secondary="true">
+            <factoryClass>app.elastic.esplugin.ui.ConnectionsToolWindowFactory</factoryClass>
+        </toolWindow>
+    </extensions>
+
+    <!-- Actions -->
+    <actions>
+        <action id="Elastic.TestConnection"
+                class="app.elastic.esplugin.actions.TestConnectionAction"
+                text="Test Connection"
+                description="Test the selected Elasticsearch connection">
+        </action>
+    </actions>
+
 </idea-plugin>
