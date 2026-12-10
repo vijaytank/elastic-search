@@ -29,4 +29,14 @@
         <errorHandler implementation="com.intellij.diagnostic.JetBrainsMarketplaceErrorReportSubmitter"/>
     </extensions>
 
+    <!-- Application-level services -->
+    <application-components>
+        <component>
+            <implementation-class>app.elastic.esplugin.core.ConnectionService</implementation-class>
+        </component>
+        <component>
+            <implementation-class>app.elastic.esplugin.settings.PasswordSafeService</implementation-class>
+        </component>
+    </application-components>
+
 </idea-plugin>
