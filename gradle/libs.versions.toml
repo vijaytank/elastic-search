@@ -1,0 +1,20 @@
+[versions]
+junit = "4.13.2"
+junit-jupiter = "5.11.0"
+kotlinx-coroutines = "1.10.2"
+jackson = "2.18.3"
+elasticsearch = "8.16.2"
+mockk = "1.12.4"
+mockwebserver = "4.12.0"
+testcontainers = "1.20.4"
+
+[libraries]
+junit = { module = "junit:junit", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit-jupiter" }
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
+jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
+elasticsearch-java = { module = "co.elastic.clients:elasticsearch-java", version.ref = "elasticsearch" }
+mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
+mockwebserver = { module = "com.squareup.okhttp3:mockwebserver", version.ref = "mockwebserver" }
+testcontainers = { module = "org.testcontainers:testcontainers", version.ref = "testcontainers" }
+elasticsearch-container = { module = "org.testcontainers:elasticsearch", version.ref = "testcontainers" }
