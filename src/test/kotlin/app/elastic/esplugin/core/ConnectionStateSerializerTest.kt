@@ -118,6 +118,7 @@ class ConnectionStateSerializerTest {
             </state>
         """.trimIndent()
 
+        @Suppress("DEPRECATION")
         val builder = SAXBuilder()
         val doc = builder.build(java.io.StringReader(xml))
         val element = doc.getRootElement()
