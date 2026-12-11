@@ -15,7 +15,6 @@ import org.apache.http.message.BasicHeader
 import org.apache.http.ssl.SSLContexts
 import org.elasticsearch.client.RestClient
 import java.net.URI
-import java.util.concurrent.TimeUnit
 
 /**
  * Builds an [ElasticsearchClient] from a [ConnectionProfile].
@@ -60,14 +59,11 @@ object ClientFactory {
         // Configure auth
         when (profile.authType) {
             AuthType.BASIC -> {
-                val credentialsProvider = BasicCredentialsProvider()
-                credentialsProvider.setCredentials(
-                    AuthScope.ANY,
-                    UsernamePasswordCredentials(profile.username, profile.password)
-                )
-                builder.setHttpClientConfigCallback { httpClientBuilder ->
-                    httpClientBuilder.setDefaultCredentialsProvider(credentialsProvider)
-                }
+                // Use preemptive basic auth by setting the header directly,
+                // since ES 9.x may not send a proper 401 challenge for the credentials provider
+                val credentials = "${profile.username}:${profile.password}"
+                val encoded = java.util.Base64.getEncoder().encodeToString(credentials.toByteArray())
+                builder.setDefaultHeaders(arrayOf(BasicHeader("Authorization", "Basic $encoded")))
             }
             AuthType.API_KEY -> {
                 builder.setDefaultHeaders(arrayOf(BasicHeader("Authorization", "ApiKey ${profile.apiKey}")))
