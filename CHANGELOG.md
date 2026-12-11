@@ -32,3 +32,13 @@
 - S1-T8 Done: `ConnectionSettings`, `ConnectionSettingsConfigurable` (timeouts, page size)
 - S1-T9 Done: `EnvironmentTag` enum (DEV, STAGE, PROD)
 
+### Sprint 2 — Explorer & Info (F03, F04, F05)
+- S2-T1 Done: `ExplorerTreeNode`, `ExplorerNodeType` - tree model: Cluster > Indices > Aliases > Data streams > Templates
+- S2-T2 Done: `ExplorerService` - _cat/indices, _cat/nodes, _cat/aliases, _cat/data_streams, _cluster/health via raw REST
+- S2-T3 Done: `ExplorerCellRenderer` - status color (green/yellow/red) for cluster health and indices
+- S2-T4 Pending: Index details tabs: Settings, Mappings (tree), Stats
+- S2-T5 Done: Refresh action in tool window toolbar
+- S2-T6 Pending: Context menu: copy name, open in query editor, open docs
+- S2-T7 Pending: Version gating utility
+
+
