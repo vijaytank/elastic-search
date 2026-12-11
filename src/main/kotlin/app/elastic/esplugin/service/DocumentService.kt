@@ -17,6 +17,7 @@ import org.apache.http.entity.StringEntity
 import org.elasticsearch.client.Request
 import org.elasticsearch.client.Response
 import org.apache.http.util.EntityUtils
+import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
 /**
@@ -47,7 +48,8 @@ class DocumentService {
         params: DocumentSearchParams,
         indicator: com.intellij.openapi.progress.ProgressIndicator? = null
     ): DocumentSearchResult {
-        val searchPath = "/${params.index}/_search?seq_no_primary_term=true"
+        val safeIndex = encodeIndex(params.index)
+        val searchPath = "/$safeIndex/_search?seq_no_primary_term=true"
         // Read-only guard: search is read-only, but still check
         val guardResult = guard.check(
             profile,
@@ -105,15 +107,17 @@ class DocumentService {
         id: String,
         indicator: com.intellij.openapi.progress.ProgressIndicator? = null
     ): DocumentHit? {
+        val safeIndex = encodeIndex(index)
+        val safeId = encodeId(id)
         val guardResult = guard.check(
             profile,
-            app.elastic.esplugin.editor.ParsedRequest(method = "GET", path = "/$index/_doc/$id")
+            app.elastic.esplugin.editor.ParsedRequest(method = "GET", path = "/$safeIndex/_doc/$safeId")
         )
         if (guardResult != app.elastic.esplugin.core.RequestGuardResult.ALLOWED) {
             throw IllegalStateException("Request blocked: connection is read-only")
         }
 
-        val request = Request("GET", "/$index/_doc/$id")
+        val request = Request("GET", "/$safeIndex/_doc/$safeId")
         val response = executeRequest(profile, request, indicator)
 
         if (response.statusLine.statusCode == 404) {
@@ -153,17 +157,19 @@ class DocumentService {
         source: Map<String, Any?>,
         indicator: com.intellij.openapi.progress.ProgressIndicator? = null
     ): Response {
+        val safeIndex = encodeIndex(index)
+        val safeId = encodeId(id)
         // Write operation - check read-only guard
         val guardResult = guard.check(
             profile,
-            app.elastic.esplugin.editor.ParsedRequest(method = "PUT", path = "/$index/_doc/$id")
+            app.elastic.esplugin.editor.ParsedRequest(method = "PUT", path = "/$safeIndex/_doc/$safeId")
         )
         if (guardResult != app.elastic.esplugin.core.RequestGuardResult.ALLOWED) {
             throw IllegalStateException("Request blocked: connection is read-only")
         }
 
         val body = objectMapper.writeValueAsString(source)
-        val request = Request("PUT", "/$index/_doc/$id?op_type=create")
+        val request = Request("PUT", "/$safeIndex/_doc/$safeId?op_type=create")
         request.setEntity(StringEntity(body, ContentType.APPLICATION_JSON))
 
         return executeRequest(profile, request, indicator)
@@ -184,16 +190,18 @@ class DocumentService {
         ifPrimaryTerm: Long,
         indicator: com.intellij.openapi.progress.ProgressIndicator? = null
     ): Response {
+        val safeIndex = encodeIndex(index)
+        val safeId = encodeId(id)
         val guardResult = guard.check(
             profile,
-            app.elastic.esplugin.editor.ParsedRequest(method = "POST", path = "/$index/_update/$id")
+            app.elastic.esplugin.editor.ParsedRequest(method = "POST", path = "/$safeIndex/_update/$safeId")
         )
         if (guardResult != app.elastic.esplugin.core.RequestGuardResult.ALLOWED) {
             throw IllegalStateException("Request blocked: connection is read-only")
         }
 
         val body = objectMapper.writeValueAsString(mapOf("doc" to source))
-        val request = Request("POST", "/$index/_update/$id?if_seq_no=$ifSeqNo&if_primary_term=$ifPrimaryTerm")
+        val request = Request("POST", "/$safeIndex/_update/$safeId?if_seq_no=$ifSeqNo&if_primary_term=$ifPrimaryTerm")
         request.setEntity(StringEntity(body, ContentType.APPLICATION_JSON))
 
         return executeRequest(profile, request, indicator)
@@ -208,19 +216,31 @@ class DocumentService {
         id: String,
         indicator: com.intellij.openapi.progress.ProgressIndicator? = null
     ): Response {
+        val safeIndex = encodeIndex(index)
+        val safeId = encodeId(id)
         val guardResult = guard.check(
             profile,
-            app.elastic.esplugin.editor.ParsedRequest(method = "DELETE", path = "/$index/_doc/$id")
+            app.elastic.esplugin.editor.ParsedRequest(method = "DELETE", path = "/$safeIndex/_doc/$safeId")
         )
         if (guardResult != app.elastic.esplugin.core.RequestGuardResult.ALLOWED) {
             throw IllegalStateException("Request blocked: connection is read-only")
         }
 
-        val request = Request("DELETE", "/$index/_doc/$id")
+        val request = Request("DELETE", "/$safeIndex/_doc/$safeId")
         return executeRequest(profile, request, indicator)
     }
 
     // ---- Internal helpers ----
+
+    private fun encodeId(id: String): String =
+        URLEncoder.encode(id, StandardCharsets.UTF_8.name()).replace("+", "%20")
+
+    private fun encodeIndex(index: String): String =
+        index.split(",").joinToString(",") { part ->
+            part.trim().split("*").joinToString("*") { seg ->
+                URLEncoder.encode(seg, StandardCharsets.UTF_8.name()).replace("+", "%20")
+            }
+        }
 
     private fun buildSearchBody(params: DocumentSearchParams): String {
         val root = objectMapper.createObjectNode()

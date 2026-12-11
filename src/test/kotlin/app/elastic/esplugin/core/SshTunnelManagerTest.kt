@@ -1,6 +1,7 @@
 package app.elastic.esplugin.core
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -24,7 +25,20 @@ class SshTunnelManagerTest {
         assertTrue(cmd.contains("2222"))
         assertTrue(cmd.contains("-i"))
         assertTrue(cmd.contains("/home/user/.ssh/id_ed25519"))
+        assertEquals("--", cmd[cmd.size - 2])
         assertEquals("ec2-user@bastion.example.com", cmd.last())
+    }
+
+    @Test
+    fun `rejects SSH host or username starting with dash`() {
+        val badHost = SshTunnelConfig(enabled = true, host = "-oProxyCommand=calc", username = "user")
+        assertThrows(IllegalArgumentException::class.java) {
+            SshTunnelManager.buildSshCommand(badHost, 54321, "localhost", 9200)
+        }
+        val badUser = SshTunnelConfig(enabled = true, host = "bastion.example.com", username = "-oOption=1")
+        assertThrows(IllegalArgumentException::class.java) {
+            SshTunnelManager.buildSshCommand(badUser, 54321, "localhost", 9200)
+        }
     }
 
     @Test

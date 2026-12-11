@@ -49,6 +49,12 @@ object SshTunnelManager {
         remoteHost: String,
         remotePort: Int
     ): List<String> {
+        require(ssh.host.isNotBlank() && !ssh.host.startsWith("-") && !ssh.host.any { it.isWhitespace() }) {
+            "Invalid SSH host"
+        }
+        require(!ssh.username.startsWith("-") && !ssh.username.any { it.isWhitespace() }) {
+            "Invalid SSH username"
+        }
         val cmd = mutableListOf(
             "ssh",
             "-N",
@@ -61,6 +67,7 @@ object SshTunnelManager {
             cmd.addAll(listOf("-i", ssh.privateKeyPath.trim()))
         }
         val target = if (ssh.username.isNotBlank()) "${ssh.username}@${ssh.host}" else ssh.host
+        cmd.add("--")
         cmd.add(target)
         return cmd
     }
