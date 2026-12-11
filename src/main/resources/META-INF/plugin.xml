@@ -32,6 +32,8 @@
                     factoryClass="app.elastic.esplugin.ui.ConnectionsToolWindowFactory"/>
         <toolWindow id="Elasticsearch.ResponseViewer" anchor="right" secondary="true"
                     factoryClass="app.elastic.esplugin.editor.ResponseViewerToolWindowFactory"/>
+        <toolWindow id="Elasticsearch.Documents" anchor="right" secondary="true"
+                    factoryClass="app.elastic.esplugin.ui.DocumentsToolWindowFactory"/>
 
         <!-- File types -->
         <fileType name="Elasticsearch Request" implementationClass="app.elastic.esplugin.editor.EsFileType"
