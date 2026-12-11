@@ -3,6 +3,7 @@ package app.elastic.esplugin.service
 import app.elastic.esplugin.core.ClientFactory
 import app.elastic.esplugin.core.ConnectionProfile
 import app.elastic.esplugin.core.ClusterHealth
+import app.elastic.esplugin.core.IndexDetails
 import app.elastic.esplugin.core.IndexInfo
 import app.elastic.esplugin.core.NodeInfo
 import app.elastic.esplugin.core.AliasInfo
@@ -228,6 +229,27 @@ class ExplorerService {
             results
         } catch (ex: Exception) {
             emptyList()
+        }
+    }
+
+    /**
+     * Fetches index details: settings, mappings, and stats.
+     */
+    fun fetchIndexDetails(restClient: RestClient, indexName: String): IndexDetails {
+        return IndexDetails(
+            name = indexName,
+            settings = fetchJson(restClient, "/$indexName/_settings"),
+            mappings = fetchJson(restClient, "/$indexName/_mapping"),
+            stats = fetchJson(restClient, "/$indexName/_stats")
+        )
+    }
+
+    private fun fetchJson(restClient: RestClient, path: String): JsonNode? {
+        return try {
+            val response = executeGet(restClient, path)
+            parseJson(response).takeIf { it.size() > 0 }
+        } catch (ex: Exception) {
+            null
         }
     }
 }

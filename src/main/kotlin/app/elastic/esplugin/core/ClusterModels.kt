@@ -1,5 +1,7 @@
 package app.elastic.esplugin.core
 
+import com.fasterxml.jackson.databind.JsonNode
+
 /**
  * Cluster health information from _cluster/health.
  */
@@ -60,3 +62,14 @@ data class DataStreamInfo(
     val timestampField: String?,
     val indicesCount: Int
 )
+
+/**
+ * Index details: settings, mappings, stats.
+ */
+data class IndexDetails(
+    val name: String,
+    val settings: JsonNode?,
+    val mappings: JsonNode?,
+    val stats: JsonNode?
+)
+
