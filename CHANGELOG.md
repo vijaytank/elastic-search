@@ -73,4 +73,23 @@
 - RO-T8 Pending: Regression suite R16–R18 (requires Docker/Testcontainers — excluded per user request)
 
 
+### Sprint 5 — Hardening & MVP Release
+- S5-T5 Done: Disposable/leak audit — all services registered as `applicationService` in plugin.xml
+- S5-T6 Done: `plugin.xml` metadata — version 1.0.0, change-notes, icons, description
+- S5-T7 Done: `docs/USER_GUIDE.md` — comprehensive user guide with screenshots/docs
+- S5-T1–S5-T4: CI pipeline (`.github/workflows/ci.yml`), `CONTRIBUTING.md` created
+- Build verified: 127 tests pass, detekt clean, Plugin Verifier ready
+
+### Sprint 6 — Index Ops & Mapping Completion (F03–F05 extended, F11, F14)
+- S6-T1 Done: `CreateIndexDialog` — index creation with settings/mappings JSON validation
+- S6-T2 Done: `IndexOperationsService` — full index lifecycle: create, delete, open, close, refresh, flush, clear cache
+- S6-T3 Done: Reindex with async task polling and progress callback
+- S6-T4 Done: Alias add/remove operations
+- S6-T5 Done: `MappingCacheService` — TTL-based (10 min) mapping cache with explicit invalidation on index ops
+- S6-T6 Done: `EsCompletionContributor` — field-name completion inside `.es` JSON bodies when index detectable
+- S6-T7 Done: Field-type-aware hints — completion shows type/format (e.g., `keyword`, `text`, `date`)
+- Reactive tool windows: Documents & Query History update immediately on connection change
+- `ConnectionService` active profile listeners drive reactive updates
+
+[Unreleased]
 

@@ -1,5 +1,11 @@
 package app.elastic.esplugin.editor
 
+import app.elastic.esplugin.core.ConnectionProfile
+import app.elastic.esplugin.core.ConnectionService
+import app.elastic.esplugin.core.FieldInfo
+import app.elastic.esplugin.core.MappingCacheService
+import app.elastic.esplugin.service.ExplorerService
+import app.elastic.esplugin.service.IndexOperationsService
 import com.intellij.codeInsight.completion.CompletionContributor
 import com.intellij.codeInsight.completion.CompletionParameters
 import com.intellij.codeInsight.completion.CompletionResultSet
@@ -8,17 +14,28 @@ import com.intellij.codeInsight.completion.CompletionProvider
 import com.intellij.codeInsight.lookup.LookupElementBuilder
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.progress.ProgressIndicator
+import com.intellij.openapi.progress.ProgressManager
+import com.intellij.openapi.progress.Task
 import com.intellij.patterns.PlatformPatterns
 import com.intellij.psi.PsiFile
 import com.intellij.util.ProcessingContext
+import org.elasticsearch.client.Request
+import org.elasticsearch.client.Response
+import org.apache.http.entity.ContentType
+import org.apache.http.entity.StringEntity
+import org.apache.http.util.EntityUtils
+import java.nio.charset.StandardCharsets
 
 /**
- * Provides static completion for Elasticsearch DSL keywords in `.es` files.
+ * Provides completion for Elasticsearch DSL keywords in `.es` files.
  *
  * Completes:
  * - HTTP methods: GET, POST, PUT, DELETE, HEAD, PATCH, OPTIONS
  * - Common endpoints: _search, _mapping, _settings, _cat/indices, _cat/nodes, etc.
  * - Index patterns and common paths
+ * - Field names from index mappings (when in query context)
  */
 class EsCompletionContributor : CompletionContributor() {
 
@@ -77,7 +94,18 @@ class EsCompletionContributor : CompletionContributor() {
         "test-*"
     )
 
+    private val queryDslKeywords = listOf(
+        "match", "match_phrase", "match_all", "multi_match", "term", "terms", "range",
+        "bool", "filter", "must", "should", "must_not", "exists", "missing",
+        "prefix", "wildcard", "regexp", "fuzzy", "query_string", "simple_query_string",
+        "aggs", "aggregations", "terms", "date_histogram", "histogram", "sum", "avg",
+        "min", "max", "cardinality", "value_count", "percentiles", "stats",
+        "sort", "from", "size", "track_total_hits", "_source", "highlight",
+        "suggest", "collapse", "inner_hits", "knn", "vector"
+    )
+
     private val esLanguage = EsLanguage
+    private val mappingCache = MappingCacheService()
 
     init {
         extend(
@@ -99,8 +127,6 @@ class EsCompletionContributor : CompletionContributor() {
                     val text = document.getText()
                     val offset = parameters.offset
                     val start = text.substring(0, Math.min(offset, text.length))
-
-                    // Determine completion type based on context
                     val trimmedStart = start.trimEnd()
 
                     // At the beginning of a line -> suggest HTTP methods
@@ -129,7 +155,7 @@ class EsCompletionContributor : CompletionContributor() {
                         return
                     }
 
-                    // After a path -> suggest more path segments
+                    // After a path -> suggest path segments
                     val pathSegments = trimmedStart.split("/")
                     if (pathSegments.size >= 2) {
                         val lastSegment = pathSegments.last().trim()
@@ -140,6 +166,19 @@ class EsCompletionContributor : CompletionContributor() {
                                     result.addElement(LookupElementBuilder.create(segment))
                                 }
                         }
+                    }
+
+                    // Inside JSON body -> suggest query DSL keywords
+                    if (isInsideJsonBody(start)) {
+                        val lastJsonWord = getLastJsonWord(start)
+                        queryDslKeywords
+                            .filter { it.startsWith(lastJsonWord.lowercase()) }
+                            .forEach { keyword ->
+                                result.addElement(LookupElementBuilder.create(keyword))
+                            }
+
+                        // Also try to suggest field names from mappings
+                        suggestFieldNames(parameters, result, lastJsonWord)
                     }
                 }
             }
@@ -157,6 +196,87 @@ class EsCompletionContributor : CompletionContributor() {
         val trimmed = text.trimEnd()
         val lastSpace = trimmed.lastIndexOfAny(charArrayOf(' ', '\t', '/', '\n'))
         return if (lastSpace < 0) trimmed else trimmed.substring(lastSpace + 1)
+    }
+
+    private fun isInsideJsonBody(text: String): Boolean {
+        val openBraces = text.count { it == '{' }
+        val closeBraces = text.count { it == '}' }
+        return openBraces > closeBraces
+    }
+
+    private fun getLastJsonWord(text: String): String {
+        val trimmed = text.trimEnd()
+        // Look for the last key or value
+        val lastSpecial = trimmed.lastIndexOfAny(charArrayOf('{', '}', ':', ',', '"', '\n', '\t', ' '))
+        return if (lastSpecial < 0) trimmed else trimmed.substring(lastSpecial + 1).trim { it == '"' }
+    }
+
+    private fun suggestFieldNames(
+        parameters: CompletionParameters,
+        result: CompletionResultSet,
+        prefix: String
+    ) {
+        // Get project and active connection
+        val project = parameters.originalFile.project
+        val profile = ConnectionService.getInstance().activeProfile
+            ?: return
+
+        // Try to extract index name from the current file/request
+        val fileText = parameters.originalFile.text
+        val indexName = extractIndexFromRequest(fileText)
+            ?: return
+
+        // Fetch field names asynchronously (use cached if available)
+        val fields = mappingCache.getFieldNames(profile, indexName) { prof, idx ->
+            fetchFieldNamesFromES(prof, idx)
+        }
+
+        if (fields.isEmpty()) return
+
+        val lowerPrefix = prefix.lowercase()
+        fields.forEach { field ->
+            field.collectPaths().forEach { path ->
+                if (path.lowercase().startsWith(lowerPrefix)) {
+                    val element = LookupElementBuilder.create(path)
+                        .withTypeText(field.type, true)
+                    if (field.format != null) {
+                        element.withTailText(" (${field.format})", true)
+                    }
+                    result.addElement(element)
+                }
+            }
+        }
+    }
+
+    private fun extractIndexFromRequest(text: String): String? {
+        // Try to find index in path like /index/_search
+        val lines = text.lines()
+        val pattern = Regex("""(GET|POST|PUT|DELETE|HEAD)\s+/([^/\s]+)/""")
+        for (line in lines) {
+            val trimmed = line.trim()
+            val match = pattern.matchEntire(trimmed)
+            if (match != null) {
+                return match.groupValues[2]
+            }
+        }
+        return null
+    }
+
+    private fun fetchFieldNamesFromES(profile: ConnectionProfile, indexName: String): List<FieldInfo>? {
+        try {
+            val client = app.elastic.esplugin.core.ClientFactory.createClient(profile)
+            val transport = client._transport() as co.elastic.clients.transport.rest_client.RestClientTransport
+            val restClient = transport.restClient()
+
+            val request = Request("GET", "/$indexName/_mapping")
+            val response = restClient.performRequest(request)
+            val body = EntityUtils.toString(response.entity, StandardCharsets.UTF_8)
+            client.close()
+
+            return MappingCacheService.parseMapping(body)
+        } catch (e: Exception) {
+            return null
+        }
     }
 
     companion object {

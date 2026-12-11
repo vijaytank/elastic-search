@@ -19,6 +19,7 @@
     <ID>LongMethod:ConnectionsToolWindow.kt$ConnectionsToolWindowFactory$override fun createToolWindowContent(project: Project, toolWindow: ToolWindow)</ID>
     <ID>LongMethod:DocumentsToolWindow.kt$DocumentsToolWindowFactory$private fun buildContent(profile: ConnectionProfile): JPanel</ID>
     <ID>LongParameterList:DocumentService.kt$DocumentService$( profile: ConnectionProfile, index: String, id: String, source: Map&lt;String, Any?>, ifSeqNo: Long, ifPrimaryTerm: Long, indicator: com.intellij.openapi.progress.ProgressIndicator? = null )</ID>
+    <ID>LongParameterList:IndexOperationsService.kt$IndexOperationsService$( profile: ConnectionProfile, sourceIndex: String, destIndex: String, queryJson: String? = null, scriptJson: String? = null, indicator: ProgressIndicator? = null, onProgress: ((Long, Long) -> Unit)? = null )</ID>
     <ID>LongParameterList:QueryHistoryService.kt$QueryHistoryService$( profileId: String, method: String, path: String, body: String? = null, statusCode: Int = 0, responseBody: String? = null, blocked: Boolean = false )</ID>
     <ID>MagicNumber:ConnectionDialog.kt$ConnectionDialog$3</ID>
     <ID>MagicNumber:ConnectionDialog.kt$ConnectionDialog$4</ID>
@@ -35,6 +36,10 @@
     <ID>MagicNumber:ConnectionsToolWindow.kt$ConnectionsToolWindowFactory$300</ID>
     <ID>MagicNumber:ConnectionsToolWindow.kt$ConnectionsToolWindowFactory$400</ID>
     <ID>MagicNumber:ConnectionsToolWindow.kt$ConnectionsToolWindowFactory$5</ID>
+    <ID>MagicNumber:CreateIndexDialog.kt$CreateIndexDialog$12</ID>
+    <ID>MagicNumber:CreateIndexDialog.kt$CreateIndexDialog$15</ID>
+    <ID>MagicNumber:CreateIndexDialog.kt$CreateIndexDialog$200</ID>
+    <ID>MagicNumber:CreateIndexDialog.kt$CreateIndexDialog$500</ID>
     <ID>MagicNumber:DocumentEditorPanel.kt$DocumentEditorPanel$12</ID>
     <ID>MagicNumber:DocumentEditorPanel.kt$DocumentEditorPanel$20</ID>
     <ID>MagicNumber:DocumentEditorPanel.kt$DocumentEditorPanel$5</ID>
@@ -52,6 +57,7 @@
     <ID>MagicNumber:DocumentsToolWindow.kt$DocumentsToolWindowFactory$550</ID>
     <ID>MagicNumber:IndexDetailsPanel.kt$IndexDetailsPanel$12</ID>
     <ID>MagicNumber:IndexDetailsPanel.kt$IndexDetailsPanel$5</ID>
+    <ID>MagicNumber:IndexOperationsService.kt$IndexOperationsService$1000</ID>
     <ID>MagicNumber:QueryHistoryPanel.kt$QueryHistoryPanel$20</ID>
     <ID>MagicNumber:QueryHistoryPanel.kt$QueryHistoryPanel$24</ID>
     <ID>MagicNumber:QueryHistoryPanel.kt$QueryHistoryPanel$5</ID>
@@ -77,6 +83,9 @@
     <ID>MaxLineLength:ConnectionsToolWindow.kt$ConnectionCellRenderer$label.toolTipText = "${value.name}\nURLs: ${value.urls.joinToString(", ")}\nAuth: ${value.authType}\nEnv: ${value.environmentTag}\nRead-only: ${value.readOnly}"</ID>
     <ID>MaxLineLength:DocumentEditorPanel.kt$DocumentEditorPanel$sourceMap = mapper.convertValue(tree, object : com.fasterxml.jackson.core.type.TypeReference&lt;Map&lt;String, Any?>>() {}) as Map&lt;String, Any?></ID>
     <ID>MaxLineLength:DocumentTablePanel.kt$DocumentTablePanel.&lt;no name provided>$prevButton.isEnabled = currentParams.searchAfter != null &amp;&amp; currentParams.searchAfter!!.isNotEmpty()</ID>
+    <ID>MaxLineLength:IndexOperationsService.kt$IndexOperationsService$val requestWithWait = ParsedRequest("POST", "/_reindex?wait_for_completion=false", mapper.writeValueAsString(body))</ID>
+    <ID>MaxLineLength:MappingCacheService.kt$MappingCacheService$cache[key] = CacheEntry(fields, System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(defaultTtlMinutes.toLong()))</ID>
+    <ID>MaxLineLength:MappingCacheService.kt$MappingCacheService$fun</ID>
     <ID>MaxLineLength:QueryHistoryPanel.kt$QueryHistoryPanel.&lt;no name provided>$"${entry.method} ${entry.path} returned HTTP ${result.statusCode} (${result.body.length} bytes)"</ID>
     <ID>MaxLineLength:RequestGuardTest.kt$RequestGuardTest$assertEquals(RequestGuardResult.ALLOWED, guard.check(profile, ParsedRequest("POST", "/my-index/_search?q=foo&amp;bar=baz")))</ID>
     <ID>MaxLineLength:RequestGuardTest.kt$RequestGuardTest$assertEquals(RequestGuardResult.ALLOWED, guard.check(profile, ParsedRequest("POST", "/my-index/_validate/query")))</ID>
@@ -100,29 +109,37 @@
     <ID>MaxLineLength:RequestGuardTest.kt$RequestGuardTest$assertEquals(RequestGuardResult.BLOCKED_READ_ONLY, guard.check(profile, ParsedRequest("POST", "/my-index/_update_by_query")))</ID>
     <ID>MaxLineLength:RequestGuardTest.kt$RequestGuardTest$assertEquals(RequestGuardResult.BLOCKED_READ_ONLY, guard.check(profile, ParsedRequest("PoSt", "/My-Index/_Doc")))</ID>
     <ID>MaxLineLength:RunRequestAction.kt$RunRequestAction$"This is a destructive request (${request.method} ${request.path}).\nAre you sure you want to execute it?"</ID>
+    <ID>NestedBlockDepth:EsCompletionContributor.kt$EsCompletionContributor$private fun suggestFieldNames( parameters: CompletionParameters, result: CompletionResultSet, prefix: String )</ID>
     <ID>NestedBlockDepth:ExplorerCellRenderer.kt$ExplorerCellRenderer$override fun getTreeCellRendererComponent( tree: JTree?, value: Any?, isSelected: Boolean, expanded: Boolean, leaf: Boolean, row: Int, hasFocus: Boolean ): Component</ID>
     <ID>ReturnCount:RequestGuard.kt$RequestGuard$fun check(profile: ConnectionProfile, request: ParsedRequest): RequestGuardResult</ID>
     <ID>SpreadOperator:ClientFactory.kt$ClientFactory$(*hosts)</ID>
     <ID>SpreadOperator:ConnectionsToolWindow.kt$ConnectionsToolWindowFactory$(*hosts)</ID>
     <ID>SpreadOperator:ExplorerService.kt$ExplorerService$(*hosts)</ID>
+    <ID>SwallowedException:CreateIndexDialog.kt$CreateIndexDialog$e: Exception</ID>
     <ID>SwallowedException:DocumentService.kt$DocumentService$e: Exception</ID>
+    <ID>SwallowedException:EsCompletionContributor.kt$EsCompletionContributor$e: Exception</ID>
     <ID>SwallowedException:ExplorerService.kt$ExplorerService$ex: Exception</ID>
     <ID>SwallowedException:IndexDetailsPanel.kt$IndexDetailsPanel$ex: Exception</ID>
+    <ID>SwallowedException:MappingCacheService.kt$MappingCacheService.Companion$e: Exception</ID>
     <ID>SwallowedException:QueryHistoryService.kt$QueryHistoryService$e: Exception</ID>
     <ID>SwallowedException:RequestExecutor.kt$RequestExecutor$e: Exception</ID>
     <ID>SwallowedException:ResponseViewerPanel.kt$ResponseViewerPanel$e: Exception</ID>
     <ID>ThrowsCount:ClientFactory.kt$ClientFactory$fun createClient(profile: ConnectionProfile): ElasticsearchClient</ID>
     <ID>TooGenericExceptionCaught:ClientFactory.kt$ClientFactory$e: Exception</ID>
     <ID>TooGenericExceptionCaught:ConnectionsToolWindow.kt$ConnectionsToolWindowFactory.&lt;no name provided>$ex: Exception</ID>
+    <ID>TooGenericExceptionCaught:CreateIndexDialog.kt$CreateIndexDialog$e: Exception</ID>
     <ID>TooGenericExceptionCaught:DocumentEditorPanel.kt$DocumentEditorPanel$e: Exception</ID>
     <ID>TooGenericExceptionCaught:DocumentEditorPanel.kt$DocumentEditorPanel.&lt;no name provided>$e: Exception</ID>
     <ID>TooGenericExceptionCaught:DocumentService.kt$DocumentService$e: Exception</ID>
     <ID>TooGenericExceptionCaught:DocumentTablePanel.kt$DocumentTablePanel.&lt;no name provided>$e: Exception</ID>
     <ID>TooGenericExceptionCaught:DocumentsToolWindow.kt$DocumentsToolWindowFactory.&lt;no name provided>$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:EsCompletionContributor.kt$EsCompletionContributor$e: Exception</ID>
     <ID>TooGenericExceptionCaught:EsJsonValidationInspection.kt$EsJsonValidationInspection.&lt;no name provided>$e: Exception</ID>
     <ID>TooGenericExceptionCaught:ExplorerService.kt$ExplorerService$ex: Exception</ID>
     <ID>TooGenericExceptionCaught:ExplorerService.kt$ExplorerService.&lt;no name provided>$ex: Exception</ID>
     <ID>TooGenericExceptionCaught:IndexDetailsPanel.kt$IndexDetailsPanel$ex: Exception</ID>
+    <ID>TooGenericExceptionCaught:IndexOperationsService.kt$IndexOperationsService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MappingCacheService.kt$MappingCacheService.Companion$e: Exception</ID>
     <ID>TooGenericExceptionCaught:QueryHistoryPanel.kt$QueryHistoryPanel.&lt;no name provided>$ex: Exception</ID>
     <ID>TooGenericExceptionCaught:QueryHistoryService.kt$QueryHistoryService$e: Exception</ID>
     <ID>TooGenericExceptionCaught:RequestExecutor.kt$RequestExecutor$e: Exception</ID>
@@ -131,6 +148,7 @@
     <ID>TooGenericExceptionCaught:RunRequestAction.kt$RunRequestAction.&lt;no name provided>$ex: Exception</ID>
     <ID>TooGenericExceptionCaught:TestConnectionAction.kt$TestConnectionAction.&lt;no name provided>$ex: Exception</ID>
     <ID>TooGenericExceptionThrown:ClientFactory.kt$ClientFactory$throw RuntimeException("Failed to connect to ${profile.urls.joinToString(", ")}: ${e.message}", e)</ID>
+    <ID>TooManyFunctions:IndexOperationsService.kt$IndexOperationsService</ID>
     <ID>UnusedImports:ClientFactory.kt$import co.elastic.clients.transport.ElasticsearchTransport</ID>
     <ID>UnusedImports:ClientFactory.kt$import org.apache.http.auth.AuthScope</ID>
     <ID>UnusedImports:ClientFactory.kt$import org.apache.http.auth.UsernamePasswordCredentials</ID>
@@ -146,28 +164,54 @@
     <ID>UnusedImports:ConnectionsToolWindow.kt$import javax.swing.event.ListSelectionEvent</ID>
     <ID>UnusedImports:ConnectionsToolWindow.kt$import javax.swing.event.TreeSelectionListener</ID>
     <ID>UnusedImports:ConnectionsToolWindow.kt$import javax.swing.tree.TreePath</ID>
+    <ID>UnusedImports:CreateIndexDialog.kt$import app.elastic.esplugin.core.RequestResult</ID>
+    <ID>UnusedImports:CreateIndexDialog.kt$import com.intellij.util.ui.JBUI</ID>
+    <ID>UnusedImports:CreateIndexDialog.kt$import javax.swing.event.DocumentEvent</ID>
+    <ID>UnusedImports:CreateIndexDialog.kt$import javax.swing.event.DocumentListener</ID>
     <ID>UnusedImports:DocumentEditorPanel.kt$import javax.swing.border.Border</ID>
     <ID>UnusedImports:DocumentModels.kt$import com.fasterxml.jackson.databind.node.ObjectNode</ID>
     <ID>UnusedImports:DocumentModels.kt$import java.time.Instant</ID>
     <ID>UnusedImports:DocumentService.kt$import com.fasterxml.jackson.databind.JsonNode</ID>
     <ID>UnusedImports:DocumentService.kt$import com.fasterxml.jackson.databind.node.ObjectNode</ID>
     <ID>UnusedImports:DocumentsToolWindow.kt$import app.elastic.esplugin.core.DocumentHit</ID>
+    <ID>UnusedImports:EsCompletionContributor.kt$import app.elastic.esplugin.service.ExplorerService</ID>
+    <ID>UnusedImports:EsCompletionContributor.kt$import app.elastic.esplugin.service.IndexOperationsService</ID>
     <ID>UnusedImports:EsCompletionContributor.kt$import com.intellij.openapi.editor.Document</ID>
+    <ID>UnusedImports:EsCompletionContributor.kt$import com.intellij.openapi.progress.ProgressIndicator</ID>
+    <ID>UnusedImports:EsCompletionContributor.kt$import com.intellij.openapi.progress.ProgressManager</ID>
+    <ID>UnusedImports:EsCompletionContributor.kt$import com.intellij.openapi.progress.Task</ID>
+    <ID>UnusedImports:EsCompletionContributor.kt$import com.intellij.openapi.project.Project</ID>
     <ID>UnusedImports:EsCompletionContributor.kt$import com.intellij.psi.PsiFile</ID>
+    <ID>UnusedImports:EsCompletionContributor.kt$import org.apache.http.entity.ContentType</ID>
+    <ID>UnusedImports:EsCompletionContributor.kt$import org.apache.http.entity.StringEntity</ID>
+    <ID>UnusedImports:EsCompletionContributor.kt$import org.elasticsearch.client.Response</ID>
     <ID>UnusedImports:ExplorerService.kt$import app.elastic.esplugin.core.ClientFactory</ID>
+    <ID>UnusedImports:IndexOperationsService.kt$import app.elastic.esplugin.core.ClientFactory</ID>
+    <ID>UnusedImports:IndexOperationsService.kt$import com.fasterxml.jackson.databind.JsonNode</ID>
+    <ID>UnusedImports:IndexOperationsService.kt$import com.fasterxml.jackson.databind.node.ObjectNode</ID>
+    <ID>UnusedImports:IndexOperationsService.kt$import com.intellij.openapi.project.Project</ID>
+    <ID>UnusedImports:IndexOperationsService.kt$import java.nio.charset.StandardCharsets</ID>
+    <ID>UnusedImports:IndexOperationsService.kt$import org.apache.http.entity.ContentType</ID>
+    <ID>UnusedImports:IndexOperationsService.kt$import org.apache.http.entity.StringEntity</ID>
+    <ID>UnusedImports:IndexOperationsService.kt$import org.apache.http.util.EntityUtils</ID>
+    <ID>UnusedImports:IndexOperationsService.kt$import org.elasticsearch.client.Request</ID>
+    <ID>UnusedImports:IndexOperationsService.kt$import org.elasticsearch.client.Response</ID>
     <ID>UnusedImports:QueryHistoryServiceTest.kt$import java.util.concurrent.TimeUnit</ID>
     <ID>UnusedImports:ResponseViewerPanel.kt$import com.intellij.ui.content.Content</ID>
     <ID>UnusedImports:RunRequestAction.kt$import com.intellij.openapi.editor.Editor</ID>
     <ID>UnusedImports:RunRequestAction.kt$import com.intellij.psi.PsiFile</ID>
     <ID>UnusedImports:SelectConnectionAction.kt$import com.intellij.openapi.actionSystem.CommonDataKeys</ID>
+    <ID>UnusedParameter:CreateIndexDialog.kt$CreateIndexDialog$label: String</ID>
     <ID>UnusedParameter:DocumentService.kt$DocumentService$includeAllPages: Boolean = false</ID>
     <ID>UnusedParameter:DocumentService.kt$DocumentService$indicator: com.intellij.openapi.progress.ProgressIndicator?</ID>
     <ID>UnusedParameter:DocumentService.kt$DocumentService$indicator: com.intellij.openapi.progress.ProgressIndicator? = null</ID>
+    <ID>UnusedParameter:MappingCacheService.kt$MappingCacheService$minutes: Int</ID>
     <ID>UnusedParameter:RequestExecutor.kt$RequestExecutor$timeoutMs: Long = 30000</ID>
     <ID>UnusedPrivateProperty:ConnectionDialog.kt$ConnectionDialog$private var readOnlyTooltip: String? = null</ID>
     <ID>UnusedPrivateProperty:ConnectionsToolWindow.kt$ConnectionsToolWindowFactory$val selection = javax.swing.ToolTipManager.sharedInstance()</ID>
     <ID>UnusedPrivateProperty:DocumentService.kt$DocumentService$private val executor = RequestExecutor()</ID>
     <ID>UseCheckOrError:DocumentService.kt$DocumentService$throw IllegalStateException("Request blocked: connection is read-only")</ID>
+    <ID>UseCheckOrError:IndexOperationsService.kt$IndexOperationsService$throw IllegalStateException("Request blocked: ${guard.getBlockReason(guardResult)}")</ID>
     <ID>UseRequire:ClientFactory.kt$ClientFactory$throw IllegalArgumentException("No URLs configured for connection '${profile.name}'")</ID>
   </CurrentIssues>
 </SmellBaseline>

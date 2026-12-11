@@ -2,6 +2,7 @@ import org.gradle.api.tasks.testing.Test
 
 plugins {
     id("org.jetbrains.kotlin.jvm")
+    id("java")
     id("org.jetbrains.changelog")
     id("org.jetbrains.intellij.platform")
     id("io.gitlab.arturbosch.detekt") version "1.23.6"
@@ -11,6 +12,8 @@ plugins {
 dependencies {
     implementation("co.elastic.clients:elasticsearch-java:8.16.2")
     implementation("com.fasterxml.jackson.core:jackson-databind:2.18.12")
+    implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.18.12")
+    implementation("org.json:json:20240303")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
 
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.0")
