@@ -41,4 +41,36 @@
 - S2-T6 Done: Context menu on tree nodes (Copy Name, Open in Query Editor, Open Documentation)
 - S2-T7 Done: `VersionDetector` - parses ES version, feature gating (ES|QL >= 8.11, data streams >= 7.9, ILM >= 7.0, SQL >= 6.3, security >= 6.8, etc.)
 
+### Sprint 3 — Query Editor & Execution (F06, F07, F08, F11, F14)
+- S3-T1 Done: `EsFileType`, `EsLanguage` registered; `.es` file type with highlighting
+- S3-T2 Done: `RequestParser` — multiple requests per file, comments, NDJSON; 12 unit tests
+- S3-T3 Done: Gutter run icon + Ctrl+Enter shortcut + toolbar action
+- S3-T4 Done: Connection selector in editor header, persisted per file
+- S3-T5 Done: `RequestExecutor` with cancel + timeout; single choke point for all outbound HTTP
+- S3-T6 Done: Response viewer — JSON pretty, tree, raw, headers, status/time/size
+- S3-T7 Done: Static completion for DSL keywords, endpoints, methods
+- S3-T8 Done: Error annotation for invalid JSON (`EsJsonValidationInspection`)
+- S3-T9 Done: Friendly errors/notifications (401/403/404/429/5xx/timeout); `EsErrorKind`
+- S3-T10 Done: Destructive request guard (`RequestGuard` allowlist-based fail-closed)
+
+### Sprint 4 — Documents & History (F09, F10, F12)
+- S4-T1 Done: `DocumentTablePanel` — paging, sort, query_string filter, page size
+- S4-T2 Done: Sort + query_string filter in `DocumentService.searchDocuments`
+- S4-T3 Done: `search_after`/PIT paging beyond 10k in `DocumentService`
+- S4-T4 Done: `DocumentEditorPanel` — view/edit JSON with validation, optimistic concurrency (`if_seq_no`/`if_primary_term`)
+- S4-T5 Done: Create/delete document with confirm dialogs
+- S4-T6 Done: `QueryHistoryService` + `QueryHistoryPanel`; bounded history (500/connection), search, rerun, clear; secret redaction; `RequestExecutor` records all operations
+- S4-T7 Done: `exportToJson()` / `exportToCsv()` in `DocumentService`
+
+### F30 — Read-Only Mode (MVP)
+- RO-T1 Done: `readOnly` field on `ConnectionProfile`; `withDefaultReadOnly()`; PROD defaults to true; state migration
+- RO-T2 Done: Read-only checkbox in `ConnectionDialog`; PROD defaults checked; confirmation when turning off
+- RO-T3 Done: `RequestGuard` full allowlist per §17; path normalization (query strip, URL-decode, collapse `//`, lowercase method); fail-closed; 85 unit test cases
+- RO-T4 Done: `RunRequestAction` checks guard before execution; `RequestExecutor` blocks before network I/O; notification on blocked request
+- RO-T5 Partial: `READ-ONLY` badge in `DocumentEditorPanel` header; tree/viewer lock badges pending
+- RO-T6 Done: `DocumentEditorPanel` disables save/delete buttons and makes JSON read-only when `readOnly=true`
+- RO-T7 Done: `HistoryEntry.blocked` field; `RequestExecutor` records blocked entries; `QueryHistoryPanel` rerun checks guard
+- RO-T8 Pending: Regression suite R16–R18 (requires Docker/Testcontainers — excluded per user request)
+
+
 
