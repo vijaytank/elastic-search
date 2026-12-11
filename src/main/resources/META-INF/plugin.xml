@@ -28,9 +28,14 @@
         <errorHandler implementation="com.intellij.diagnostic.JetBrainsMarketplaceErrorReportSubmitter"/>
 
         <!-- Tool windows -->
-        <toolWindow id="ElasticConnections" anchor="left" secondary="true">
-            <factoryClass>app.elastic.esplugin.ui.ConnectionsToolWindowFactory</factoryClass>
-        </toolWindow>
+        <toolWindow id="ElasticConnections" anchor="left" secondary="true"
+                    factoryClass="app.elastic.esplugin.ui.ConnectionsToolWindowFactory"/>
+        <toolWindow id="Elasticsearch.ResponseViewer" anchor="right" secondary="true"
+                    factoryClass="app.elastic.esplugin.editor.ResponseViewerToolWindowFactory"/>
+
+        <!-- File types -->
+        <fileType name="Elasticsearch Request" implementationClass="app.elastic.esplugin.editor.EsFileType"
+                  fieldName="INSTANCE" extensions="es" language="ES"/>
 
         <!-- Settings -->
         <configurable provider="app.elastic.esplugin.settings.ConnectionSettingsConfigurable" id="elasticsearch.settings" />
@@ -55,6 +60,12 @@
                 class="app.elastic.esplugin.actions.TestConnectionAction"
                 text="Test Connection"
                 description="Test the selected Elasticsearch connection">
+        </action>
+        <action id="Elastic.RunRequest"
+                class="app.elastic.esplugin.actions.RunRequestAction"
+                text="Run Elasticsearch Request"
+                description="Run the Elasticsearch request at caret (Ctrl+Enter)">
+            <keyboard-shortcut first-keystroke="ctrl ENTER" keymap="$default"/>
         </action>
     </actions>
 

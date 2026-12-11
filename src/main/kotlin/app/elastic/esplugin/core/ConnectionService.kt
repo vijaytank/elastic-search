@@ -40,6 +40,10 @@ class ConnectionService : PersistentStateComponent<Element> {
     val profiles: List<ConnectionProfile>
         get() = state.profiles.map { loadSecrets(it) }
 
+    /** Returns the first (most recently used) connection profile, or null if none exist. */
+    val activeProfile: ConnectionProfile?
+        get() = profiles.firstOrNull()
+
     /** Returns the profile with the given id, or null. Secrets are loaded from PasswordSafe. */
     fun getProfile(id: String): ConnectionProfile? {
         val profile = state.getProfile(id) ?: return null
