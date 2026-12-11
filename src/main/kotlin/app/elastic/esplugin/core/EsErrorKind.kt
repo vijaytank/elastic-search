@@ -10,10 +10,12 @@ enum class EsErrorKind(
     val notificationType: NotificationType
 ) {
     AUTH("Authentication failed", NotificationType.ERROR),
+    FORBIDDEN("Access forbidden", NotificationType.ERROR),
     NETWORK("Network error", NotificationType.ERROR),
     TIMEOUT("Connection timed out", NotificationType.ERROR),
     NOT_FOUND("Cluster not found", NotificationType.ERROR),
     SERVER("Server error", NotificationType.ERROR),
+    RATE_LIMITED("Rate limited", NotificationType.WARNING),
     PARSE("Invalid response", NotificationType.ERROR),
     UNKNOWN("Unknown error", NotificationType.ERROR);
 
@@ -22,6 +24,8 @@ enum class EsErrorKind(
             val msg = ex.message?.lowercase() ?: ""
             return when {
                 msg.contains("401") || msg.contains("unauthorized") || msg.contains("auth") -> AUTH
+                msg.contains("403") || msg.contains("forbidden") -> FORBIDDEN
+                msg.contains("429") || msg.contains("rate limit") || msg.contains("too many requests") -> RATE_LIMITED
                 msg.contains("connect") || msg.contains("refused") || msg.contains("unreachable") -> NETWORK
                 msg.contains("timeout") || msg.contains("timed out") -> TIMEOUT
                 msg.contains("404") || msg.contains("not found") -> NOT_FOUND

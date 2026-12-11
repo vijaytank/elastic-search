@@ -37,6 +37,12 @@
         <fileType name="Elasticsearch Request" implementationClass="app.elastic.esplugin.editor.EsFileType"
                   fieldName="INSTANCE" extensions="es" language="ES"/>
 
+        <!-- Completion contributors -->
+        <completion.contributor language="ES" implementationClass="app.elastic.esplugin.editor.EsCompletionContributor"/>
+
+        <!-- Inspection tools -->
+        <inspectionToolProvider implementation="app.elastic.esplugin.editor.EsInspectionToolProvider"/>
+
         <!-- Settings -->
         <configurable provider="app.elastic.esplugin.settings.ConnectionSettingsConfigurable" id="elasticsearch.settings" />
     </extensions>
@@ -66,6 +72,11 @@
                 text="Run Elasticsearch Request"
                 description="Run the Elasticsearch request at caret (Ctrl+Enter)">
             <keyboard-shortcut first-keystroke="ctrl ENTER" keymap="$default"/>
+        </action>
+        <action id="Elastic.SelectConnection"
+                class="app.elastic.esplugin.actions.SelectConnectionAction"
+                text="Select Connection"
+                description="Select the default Elasticsearch connection for this project">
         </action>
     </actions>
 
