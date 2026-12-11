@@ -143,7 +143,7 @@ class QueryHistoryService {
 
         val secretFields = setOf(
             "password", "apiKey", "api_key", "apikey",
-            "bearerToken", "bearer_token", "accesstoken", "access_token",
+            "bearerToken", "bearer_token", "accesstoken", "access_token", "token",
             "authorization", "auth", "secret", "clientSecret", "client_secret"
         )
 

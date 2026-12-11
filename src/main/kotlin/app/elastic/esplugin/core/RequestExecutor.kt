@@ -33,6 +33,7 @@ class RequestExecutor {
 
     private val clientFactory = ClientFactory
     private val requestGuard = RequestGuard()
+    private val history = QueryHistoryService()
 
     /**
      * Executes a request against the given profile.
@@ -54,6 +55,7 @@ class RequestExecutor {
         // Read-only guard: fail closed before any network I/O
         val guardResult = requestGuard.check(profile, request)
         if (guardResult == RequestGuardResult.BLOCKED_READ_ONLY) {
+            recordHistory(profile, request, 0, null)
             return RequestResult(
                 statusCode = 0,
                 error = "Request blocked: connection is read-only and this operation is not allowed."
@@ -92,15 +94,21 @@ class RequestExecutor {
             // Check for cancellation after response
             indicator?.checkCanceled()
 
-            RequestResult(
+            val result = RequestResult(
                 statusCode = response.statusLine.statusCode,
                 body = body,
                 durationMs = System.currentTimeMillis() - startTime
             )
+
+            // Record in query history
+            recordHistory(profile, request, response.statusLine.statusCode, body)
+
+            result
         } catch (ex: CancellationException) {
             throw ex
         } catch (ex: Exception) {
             indicator?.checkCanceled() // re-throw if cancelled
+            recordHistory(profile, request, 0, null)
             RequestResult(
                 statusCode = 0,
                 durationMs = System.currentTimeMillis() - startTime,
@@ -108,6 +116,31 @@ class RequestExecutor {
             )
         } finally {
             client.close()
+        }
+    }
+
+    /**
+     * Records a request execution in the query history.
+     * Response body is truncated to 10,000 characters to avoid storing huge payloads.
+     */
+    private fun recordHistory(
+        profile: ConnectionProfile,
+        request: ParsedRequest,
+        statusCode: Int,
+        responseBody: String?
+    ) {
+        try {
+            val truncatedResponse = responseBody?.take(10000)
+            history.add(
+                profileId = profile.id,
+                method = request.method,
+                path = request.path,
+                body = request.rawBody.takeIf { it.isNotEmpty() },
+                statusCode = statusCode,
+                responseBody = truncatedResponse
+            )
+        } catch (e: Exception) {
+            // History recording failure shouldn't break the request execution
         }
     }
 
