@@ -54,11 +54,11 @@ class RequestExecutor {
     ): RequestResult {
         // Read-only guard: fail closed before any network I/O
         val guardResult = requestGuard.check(profile, request)
-        if (guardResult == RequestGuardResult.BLOCKED_READ_ONLY) {
-            recordHistory(profile, request, 0, null)
+        if (guardResult != RequestGuardResult.ALLOWED) {
+            recordHistory(profile, request, 0, null, blocked = true)
             return RequestResult(
                 statusCode = 0,
-                error = "Request blocked: connection is read-only and this operation is not allowed."
+                error = "Request blocked: ${requestGuard.getBlockReason(guardResult)}"
             )
         }
 
@@ -127,7 +127,8 @@ class RequestExecutor {
         profile: ConnectionProfile,
         request: ParsedRequest,
         statusCode: Int,
-        responseBody: String?
+        responseBody: String?,
+        blocked: Boolean = false
     ) {
         try {
             val truncatedResponse = responseBody?.take(10000)
@@ -137,7 +138,8 @@ class RequestExecutor {
                 path = request.path,
                 body = request.rawBody.takeIf { it.isNotEmpty() },
                 statusCode = statusCode,
-                responseBody = truncatedResponse
+                responseBody = truncatedResponse,
+                blocked = blocked
             )
         } catch (e: Exception) {
             // History recording failure shouldn't break the request execution

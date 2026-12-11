@@ -13,8 +13,9 @@ import java.util.concurrent.ConcurrentLinkedQueue
  * @property path the request path
  * @property body the request body (secrets redacted)
  * @property timestamp when the query was executed
- * @property statusCode the HTTP status code of the response
+ * @property statusCode the HTTP status code of the response (0 if blocked/not executed)
  * @property responseBody the response body (may be truncated)
+ * @property blocked whether the request was blocked by the read-only guard (F30)
  */
 data class HistoryEntry(
     val id: String = java.util.UUID.randomUUID().toString(),
@@ -24,7 +25,8 @@ data class HistoryEntry(
     val body: String? = null,
     val timestamp: Long = System.currentTimeMillis(),
     val statusCode: Int = 0,
-    val responseBody: String? = null
+    val responseBody: String? = null,
+    val blocked: Boolean = false
 ) {
     /** Returns a display-friendly summary of this entry. */
     val summary: String get() = "$method $path"
@@ -59,6 +61,7 @@ class QueryHistoryService {
      * @param body the request body (secrets will be redacted)
      * @param statusCode the HTTP response status code
      * @param responseBody the response body (may be truncated)
+     * @param blocked whether the request was blocked by the read-only guard (F30)
      */
     fun add(
         profileId: String,
@@ -66,7 +69,8 @@ class QueryHistoryService {
         path: String,
         body: String? = null,
         statusCode: Int = 0,
-        responseBody: String? = null
+        responseBody: String? = null,
+        blocked: Boolean = false
     ) {
         val redactedBody = redactSecrets(body)
         val redactedResponse = redactSecrets(responseBody)
@@ -78,7 +82,8 @@ class QueryHistoryService {
             body = redactedBody,
             timestamp = System.currentTimeMillis(),
             statusCode = statusCode,
-            responseBody = redactedResponse
+            responseBody = redactedResponse,
+            blocked = blocked
         )
 
         history.add(entry)

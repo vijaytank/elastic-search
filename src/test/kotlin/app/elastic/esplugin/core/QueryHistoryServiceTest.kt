@@ -188,4 +188,20 @@ class QueryHistoryServiceTest {
         assertFalse(body!!.contains("token123"))
         assertTrue(body.contains("***REDACTED***"))
     }
+
+    @Test
+    fun `blocked field defaults to false`() {
+        service.add("p1", "GET", "/_cluster/health", "{}", 200, null)
+        val entries = service.getHistoryForProfile("p1")
+        assertFalse(entries[0].blocked)
+    }
+
+    @Test
+    fun `blocked field can be set to true`() {
+        service.add("p1", "POST", "/my-index/_doc", "{}", 0, null, blocked = true)
+        val entries = service.getHistoryForProfile("p1")
+        assertEquals(1, entries.size)
+        assertTrue(entries[0].blocked)
+        assertEquals(0, entries[0].statusCode)
+    }
 }
