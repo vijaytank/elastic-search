@@ -7,31 +7,57 @@ import com.intellij.openapi.wm.ToolWindow
 import com.intellij.openapi.wm.ToolWindowFactory
 import com.intellij.ui.content.Content
 import com.intellij.ui.content.ContentFactory
+import com.intellij.util.ui.JBUI
+import javax.swing.*
+import java.awt.*
+import java.awt.event.*
 
 /**
  * Tool window factory for the Query History panel.
  *
  * Displays query history entries for the active connection, with search, rerun, copy, and clear.
+ * Reacts to active connection changes.
  */
 class QueryHistoryToolWindowFactory : ToolWindowFactory {
 
+    private lateinit var project: Project
+    private lateinit var content: Content
+    private lateinit var holderPanel: JPanel
+
     override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
+        this.project = project
+
+        holderPanel = JPanel(BorderLayout())
+        holderPanel.border = JBUI.Borders.empty(5)
+
+        content = ContentFactory.getInstance().createContent(holderPanel, "Query History", false)
+        toolWindow.contentManager.addContent(content)
+
+        refreshContent()
+
+        ConnectionService.getInstance().addActiveProfileListener {
+            refreshContent()
+        }
+    }
+
+    private fun refreshContent() {
         val profile: ConnectionProfile? = ConnectionService.getInstance().activeProfile
 
-        val panel = if (profile != null) {
-            QueryHistoryPanel(project, profile)
+        val newPanel: JPanel = if (profile == null) {
+            val panel = JPanel(BorderLayout())
+            panel.border = javax.swing.BorderFactory.createEmptyBorder(10, 10, 10, 10)
+            val label = JLabel("No active connection. Please select a connection from the Connections tool window.")
+            label.horizontalAlignment = SwingConstants.CENTER
+            panel.add(label, BorderLayout.CENTER)
+            panel
         } else {
-            // Empty state prompting user to select a connection
-            val emptyPanel = javax.swing.JPanel(java.awt.BorderLayout())
-            emptyPanel.border = javax.swing.BorderFactory.createEmptyBorder(10, 10, 10, 10)
-            val label = javax.swing.JLabel("No active connection. Please select a connection from the Connections tool window.")
-            label.horizontalAlignment = javax.swing.SwingConstants.CENTER
-            emptyPanel.add(label, java.awt.BorderLayout.CENTER)
-            emptyPanel
+            QueryHistoryPanel(project, profile)
         }
 
-        val content: Content = ContentFactory.getInstance().createContent(panel, "Query History", false)
-        toolWindow.contentManager.addContent(content)
+        holderPanel.removeAll()
+        holderPanel.add(newPanel, BorderLayout.CENTER)
+        holderPanel.revalidate()
+        holderPanel.repaint()
     }
 
     companion object {

@@ -26,24 +26,60 @@ import java.nio.file.Files
  * - Document table with paging, sorting, and query_string filtering
  * - Document view/edit with optimistic concurrency
  * - Export results to JSON/CSV
+ *
+ * Reacts to active connection changes: selecting a connection in the Connections
+ * tool window refreshes this panel with that connection's profile.
  */
 class DocumentsToolWindowFactory : ToolWindowFactory {
 
+    private lateinit var project: Project
+    private lateinit var content: Content
+    private lateinit var holderPanel: JPanel
+
     override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
-        val profile = ConnectionService.getInstance().activeProfile
-        if (profile == null) {
-            // Show empty state prompting user to select a connection
+        this.project = project
+
+        // Holder panel that can swap its content when the active connection changes
+        holderPanel = JPanel(BorderLayout())
+        holderPanel.border = JBUI.Borders.empty(5)
+
+        content = ContentFactory.getInstance().createContent(holderPanel, "Documents", false)
+        toolWindow.contentManager.addContent(content)
+
+        // Build initial content based on current active profile
+        refreshContent()
+
+        // Listen for active connection changes and refresh
+        ConnectionService.getInstance().addActiveProfileListener {
+            refreshContent()
+        }
+    }
+
+    /** Rebuilds the tool window content for the current active connection profile. */
+    private fun refreshContent() {
+        val profile: ConnectionProfile? = ConnectionService.getInstance().activeProfile
+
+        val newPanel: JPanel = if (profile == null) {
+            // Empty state prompting user to select a connection
             val panel = JPanel(BorderLayout())
             panel.border = JBUI.Borders.empty(10)
             val label = JLabel("No active connection. Please select a connection from the Connections tool window.")
             label.horizontalAlignment = SwingConstants.CENTER
             panel.add(label, BorderLayout.CENTER)
-
-            val content = ContentFactory.getInstance().createContent(panel, "Documents", false)
-            toolWindow.contentManager.addContent(content)
-            return
+            panel
+        } else {
+            buildContent(profile)
         }
 
+        // Swap panel contents
+        holderPanel.removeAll()
+        holderPanel.add(newPanel, BorderLayout.CENTER)
+        holderPanel.revalidate()
+        holderPanel.repaint()
+    }
+
+    /** Builds the full documents UI for a given profile. */
+    private fun buildContent(profile: ConnectionProfile): JPanel {
         val mainPanel = JPanel(BorderLayout(5, 5))
         mainPanel.border = JBUI.Borders.empty(5)
 
@@ -158,7 +194,6 @@ class DocumentsToolWindowFactory : ToolWindowFactory {
         mainPanel.add(topPanel, BorderLayout.NORTH)
         mainPanel.add(splitPane, BorderLayout.CENTER)
 
-        val content = ContentFactory.getInstance().createContent(mainPanel, "Documents", false)
-        toolWindow.contentManager.addContent(content)
+        return mainPanel
     }
 }

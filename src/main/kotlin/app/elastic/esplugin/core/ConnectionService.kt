@@ -6,6 +6,7 @@ import com.intellij.openapi.components.PersistentStateComponent
 import com.intellij.openapi.components.State
 import com.intellij.openapi.components.Storage
 import org.jdom.Element
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * App-level service that holds all Elasticsearch connection profiles.
@@ -20,6 +21,12 @@ import org.jdom.Element
 class ConnectionService : PersistentStateComponent<Element> {
 
     private val state = ConnectionState()
+
+    /** Currently active connection profile ID (set when user selects a connection in the UI). */
+    private var activeProfileId: String? = null
+
+    /** Listeners notified when the active profile changes. */
+    private val activeProfileListeners = CopyOnWriteArrayList<() -> Unit>()
 
     override fun getState(): Element {
         return ConnectionStateSerializer().saveState(state)
@@ -40,14 +47,38 @@ class ConnectionService : PersistentStateComponent<Element> {
     val profiles: List<ConnectionProfile>
         get() = state.profiles.map { loadSecrets(it) }
 
-    /** Returns the first (most recently used) connection profile, or null if none exist. */
+    /**
+     * Returns the active connection profile, or null if none is set.
+     * Falls back to the first profile if no explicit selection exists.
+     */
     val activeProfile: ConnectionProfile?
-        get() = profiles.firstOrNull()
+        get() {
+            activeProfileId?.let { id ->
+                return state.getProfile(id)?.let { loadSecrets(it) }
+            }
+            return profiles.firstOrNull()
+        }
 
     /** Returns the profile with the given id, or null. Secrets are loaded from PasswordSafe. */
     fun getProfile(id: String): ConnectionProfile? {
         val profile = state.getProfile(id) ?: return null
         return loadSecrets(profile)
+    }
+
+    /**
+     * Sets the active connection profile and notifies listeners.
+     * Pass null to clear the selection.
+     */
+    fun setActiveProfile(id: String?) {
+        activeProfileId = id
+        for (listener in activeProfileListeners) {
+            listener()
+        }
+    }
+
+    /** Registers a callback to be invoked when the active profile changes. */
+    fun addActiveProfileListener(callback: () -> Unit) {
+        activeProfileListeners.add(callback)
     }
 
     /** Adds or replaces a profile. Secrets must be stored separately via PasswordSafeService. */
@@ -59,6 +90,12 @@ class ConnectionService : PersistentStateComponent<Element> {
     fun removeProfile(id: String) {
         state.removeProfile(id)
         PasswordSafeService.getInstance().removeProfile(id)
+        if (activeProfileId == id) {
+            activeProfileId = null
+            for (listener in activeProfileListeners) {
+                listener()
+            }
+        }
     }
 
     /** Store a secret for a profile field in PasswordSafe. */

@@ -231,6 +231,7 @@ class ConnectionsToolWindowFactory : ToolWindowFactory {
         connectionCombo.addActionListener {
             val selected = connectionCombo.selectedItem as? ConnectionProfile
             currentProfile = selected
+            ConnectionService.getInstance().setActiveProfile(selected?.id)
             if (selected != null) {
                 loadClusterData(project, selected)
             }
