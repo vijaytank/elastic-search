@@ -5,7 +5,7 @@ import app.elastic.esplugin.core.QueryEnvironment
 import app.elastic.esplugin.core.RequestExecutor
 import app.elastic.esplugin.core.SavedQueriesService
 import app.elastic.esplugin.core.SavedQueryItem
-import app.elastic.esplugin.editor.EsFileType
+import app.elastic.esplugin.editor.EsLanguage
 import app.elastic.esplugin.editor.LastResponseHolder
 import app.elastic.esplugin.editor.ParsedRequest
 import app.elastic.esplugin.editor.ResponseViewerToolWindowFactory
@@ -16,7 +16,7 @@ import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.Task
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
-import com.intellij.testFramework.LightVirtualFile
+import com.intellij.ide.scratch.ScratchRootType
 import com.intellij.ui.JBSplitter
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBList
@@ -225,7 +225,12 @@ class SavedQueriesPanel(private val project: Project) : JPanel(BorderLayout(4, 4
             append("${item.method} ${item.path}\n")
             if (item.body.isNotBlank()) append(item.body).append("\n")
         }
-        val vf = LightVirtualFile("${item.name.replace(' ', '_')}.es", EsFileType.INSTANCE, content)
+        val vf = ScratchRootType.getInstance().createScratchFile(
+            project,
+            "${item.name.replace(' ', '_')}.es",
+            EsLanguage,
+            content
+        ) ?: return
         FileEditorManager.getInstance(project).openFile(vf, true)
     }
 

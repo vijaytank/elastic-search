@@ -5,7 +5,7 @@ import app.elastic.esplugin.core.ConnectionProfile
 import app.elastic.esplugin.core.ConnectionService
 import app.elastic.esplugin.core.EnvironmentTag
 import app.elastic.esplugin.core.EsErrorKind
-import app.elastic.esplugin.editor.EsFileType
+import app.elastic.esplugin.editor.EsLanguage
 import app.elastic.esplugin.service.ClusterData
 import app.elastic.esplugin.service.ExplorerService
 import app.elastic.esplugin.service.IndexOperationsService
@@ -24,7 +24,7 @@ import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.wm.ToolWindow
 import com.intellij.openapi.wm.ToolWindowFactory
 import com.intellij.openapi.wm.ToolWindowManager
-import com.intellij.testFramework.LightVirtualFile
+import com.intellij.ide.scratch.ScratchRootType
 import com.intellij.ui.JBColor
 import com.intellij.ui.JBSplitter
 import com.intellij.ui.components.JBCheckBox
@@ -389,7 +389,12 @@ class ConnectionsToolWindowFactory : ToolWindowFactory {
 
     private fun openIndexInQueryEditor(project: Project, indexName: String) {
         val content = "GET /$indexName/_search\n{\n  \"query\": {\n    \"match_all\": {}\n  },\n  \"size\": 25\n}\n"
-        val file = LightVirtualFile("$indexName.es", EsFileType.INSTANCE, content)
+        val file = ScratchRootType.getInstance().createScratchFile(
+            project,
+            "$indexName.es",
+            EsLanguage,
+            content
+        ) ?: return
         FileEditorManager.getInstance(project).openFile(file, true)
     }
 
