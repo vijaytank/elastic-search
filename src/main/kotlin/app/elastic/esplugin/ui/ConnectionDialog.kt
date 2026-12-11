@@ -50,6 +50,11 @@ class ConnectionDialog(
 
         nameField.text = profile?.name ?: ""
         urlsField.text = profile?.urls?.joinToString("\n") ?: ""
+        urlsField.border = javax.swing.BorderFactory.createCompoundBorder(
+            javax.swing.BorderFactory.createLineBorder(javax.swing.UIManager.getColor("TextField.inactiveForeground"), 1),
+            javax.swing.BorderFactory.createEmptyBorder(2, 4, 2, 4)
+        )
+        urlsField.background = javax.swing.UIManager.getColor("TextField.background")
         authCombo.selectedItem = profile?.authType ?: AuthType.NONE
         usernameField.text = profile?.username ?: ""
         passwordField.text = profile?.password ?: ""
