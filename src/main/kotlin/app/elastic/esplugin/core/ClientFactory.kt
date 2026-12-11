@@ -14,6 +14,7 @@ import org.apache.http.impl.nio.client.HttpAsyncClientBuilder
 import org.apache.http.message.BasicHeader
 import org.apache.http.ssl.SSLContexts
 import org.elasticsearch.client.RestClient
+import java.net.URI
 import java.util.concurrent.TimeUnit
 
 /**
@@ -27,9 +28,33 @@ object ClientFactory {
     /**
      * Creates an [ElasticsearchClient] for the given profile.
      * The caller is responsible for closing the client when done.
+     *
+     * @throws IllegalArgumentException if the profile has no valid URLs
      */
     fun createClient(profile: ConnectionProfile): ElasticsearchClient {
-        val hosts = profile.urls.map { HttpHost.create(it) }.toTypedArray()
+        val urls = profile.urls.filter { it.isNotEmpty() }
+        if (urls.isEmpty()) {
+            throw IllegalArgumentException("No URLs configured for connection '${profile.name}'")
+        }
+
+        val hosts = urls.map { url ->
+            try {
+                val uri = URI.create(url.trim())
+                val host = uri.host
+                    ?: throw IllegalArgumentException("Invalid URL '$url': host must not be empty")
+                val scheme = uri.scheme.takeIf { it.isNotEmpty() } ?: "http"
+                val port = uri.port.takeIf { it > 0 } ?: when (scheme) {
+                    "https" -> 443
+                    else -> 80
+                }
+                HttpHost(host, port, scheme)
+            } catch (e: IllegalArgumentException) {
+                throw e
+            } catch (e: Exception) {
+                throw IllegalArgumentException("Invalid URL '$url': ${e.message}", e)
+            }
+        }.toTypedArray()
+
         val builder = RestClient.builder(*hosts)
 
         // Configure auth
@@ -88,6 +113,8 @@ object ClientFactory {
             }
 
             ClusterInfo(clusterName, version, response.clusterUuid() ?: "unknown", null)
+        } catch (e: Exception) {
+            throw RuntimeException("Failed to connect to ${profile.urls.joinToString(", ")}: ${e.message}", e)
         } finally {
             client.close()
         }
