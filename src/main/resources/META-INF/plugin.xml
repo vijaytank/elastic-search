@@ -5,7 +5,7 @@
 
     <!-- Public plugin name should be written in Title Case.
      Guidelines: https://plugins.jetbrains.com/docs/intellij/plugin-configuration-file.html -->
-    <name>Elasticsearch Client</name>
+    <name>Elastic &amp; OpenSearch Studio</name>
 
     <!-- A displayed Vendor name or Organization ID displayed on the Plugins Page. -->
     <vendor>Community</vendor>
