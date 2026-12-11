@@ -39,6 +39,6 @@
 - S2-T4 Done: `IndexDetailsPanel` - Settings, Mappings, Stats tabs with pretty-printed JSON; `ExplorerService.fetchIndexDetails()` fetches `/_settings`, `/_mapping`, `/_stats`
 - S2-T5 Done: Refresh action in tool window toolbar
 - S2-T6 Done: Context menu on tree nodes (Copy Name, Open in Query Editor, Open Documentation)
-- S2-T7 Pending: Version gating utility
+- S2-T7 Done: `VersionDetector` - parses ES version, feature gating (ES|QL >= 8.11, data streams >= 7.9, ILM >= 7.0, SQL >= 6.3, security >= 6.8, etc.)
 
 

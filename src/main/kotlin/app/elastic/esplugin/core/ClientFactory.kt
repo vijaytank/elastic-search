@@ -1,5 +1,6 @@
 package app.elastic.esplugin.core
 
+import com.intellij.openapi.application.ApplicationManager
 import co.elastic.clients.elasticsearch.ElasticsearchClient
 import co.elastic.clients.json.jackson.JacksonJsonpMapper
 import co.elastic.clients.transport.ElasticsearchTransport
@@ -78,6 +79,14 @@ object ClientFactory {
             val response = client.info()
             val version = response.version()?.number() ?: "unknown"
             val clusterName = response.clusterName() ?: "unknown"
+
+            // Cache the version for feature gating
+            val versionDetector = ApplicationManager.getApplication().getService(VersionDetector::class.java)
+            val parsed = VersionDetector().parseVersion(version)
+            if (parsed != null) {
+                versionDetector.setVersion(parsed)
+            }
+
             ClusterInfo(clusterName, version, response.clusterUuid() ?: "unknown", null)
         } finally {
             client.close()
