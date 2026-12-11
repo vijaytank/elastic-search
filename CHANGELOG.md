@@ -5,6 +5,12 @@
 ## [Unreleased]
 
 ### Added
+- **CI / Plugin Verifier**: Configured `intellijPlatform.pluginVerification.ides` in `build.gradle.kts` to honor `PLUGIN_VERIFIER_IDES` (defaulting to `IC-2024.2`, `IC-2024.3`) instead of downloading 8 IDEs.
+- **Connections & Engines (F31, F32, S8-T5)**: Added `AwsSigV4Signer` (`es` and `aoss`), `SshTunnelManager` (OpenSSH port forwarding), `CloudIdParser`, `EngineType` (`ELASTICSEARCH`, `OPENSEARCH`, `OPENSEARCH_SERVERLESS`, `KIBANA`), raw-REST `identifyCluster`, and updated `ConnectionDialog`.
+- **Explorer Nodes**: Added `Nodes` group (`ExplorerNodeType.NODES_GROUP` / `NODE`) with roles, version, heap%, and CPU% in `ConnectionsToolWindow`.
+- **Saved Queries & ES|QL/SQL (F17–F19)**: Added `SavedQueriesService` (Favorites, folders, `{{var}}` environments, JSON import/export), `SavedQueriesToolWindowFactory`, `TabularQueryService`, and `TabularQueryPanel` (ES|QL + SQL with cursor paging).
+- **Import/Export & Templates (F20, F21)**: Added `BulkDataService` (scroll export + `_bulk` import for CSV, JSON, NDJSON Dump), `CopyIndexDialog`, and `TemplatesAndPipelinesDialog` (Index/Component Templates, ILM, Ingest Pipelines).
+- **KQL, Inline Edit, Painless & Quick Docs (F33–F36)**: Added `KqlTranslator` + field autocomplete in `DocumentTablePanel`, dynamic `_source` columns with inline cell editing, Painless keyword completion in `EsCompletionContributor`, and `EsDocumentationProvider`.
 - Initial project scaffold: IntelliJ Platform plugin with Gradle Kotlin DSL
 - Module layout per DEVELOPMENT_PLAN.md §2.1: core, service, ui, editor, actions, settings, util
 - Build configuration: IntelliJ Platform Gradle Plugin, Kotlin, compile target 2024.2

@@ -30,6 +30,30 @@ dependencies {
     }
 }
 
+intellijPlatform {
+    pluginVerification {
+        ides {
+            val idesProp = System.getenv("PLUGIN_VERIFIER_IDES")
+            if (!idesProp.isNullOrBlank()) {
+                idesProp.split(",").map { it.trim() }.filter { it.isNotEmpty() }.forEach { spec ->
+                    val parts = spec.split("-", limit = 2)
+                    if (parts.size == 2) {
+                        val type = when (parts[0].uppercase()) {
+                            "IC" -> org.jetbrains.intellij.platform.gradle.IntelliJPlatformType.IntellijIdeaCommunity
+                            "IU" -> org.jetbrains.intellij.platform.gradle.IntelliJPlatformType.IntellijIdeaUltimate
+                            else -> org.jetbrains.intellij.platform.gradle.IntelliJPlatformType.IntellijIdeaCommunity
+                        }
+                        create(type, parts[1])
+                    }
+                }
+            } else {
+                create(org.jetbrains.intellij.platform.gradle.IntelliJPlatformType.IntellijIdeaCommunity, "2024.2")
+                create(org.jetbrains.intellij.platform.gradle.IntelliJPlatformType.IntellijIdeaCommunity, "2024.3")
+            }
+        }
+    }
+}
+
 tasks.named<Test>("test") {
     useJUnitPlatform()
 }

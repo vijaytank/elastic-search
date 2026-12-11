@@ -67,5 +67,6 @@ data class DocumentSearchParams(
     val sort: String? = null,
     val size: Int = 25,
     val from: Int = 0,
-    val searchAfter: List<Any>? = null
+    val searchAfter: List<Any>? = null,
+    val useKql: Boolean = false
 )

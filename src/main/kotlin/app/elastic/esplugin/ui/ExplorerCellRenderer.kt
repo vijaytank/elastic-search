@@ -12,7 +12,7 @@ import javax.swing.tree.DefaultTreeCellRenderer
  * Cell renderer for the explorer tree.
  * Shows status colors for cluster health and lock badges for read-only connections.
  */
-@Suppress("MagicNumber")
+@Suppress("MagicNumber", "LongMethod")
 class ExplorerCellRenderer : DefaultTreeCellRenderer() {
 
     private val greenColor = JBColor(Color(0, 140, 0), Color(98, 190, 98))
@@ -60,6 +60,21 @@ class ExplorerCellRenderer : DefaultTreeCellRenderer() {
                     val info = value.aliasInfo
                     if (info != null) "${value.name} -> ${info.index}" else value.name
                 }
+                ExplorerNodeType.NODE -> {
+                    val info = value.nodeInfo
+                    if (info != null) {
+                        val stats = listOfNotNull(
+                            info.role.takeIf { it.isNotBlank() && it != "unknown" }?.let { "roles=$it" },
+                            info.version.takeIf { it.isNotBlank() }?.let { "v$it" },
+                            info.heapPercent.takeIf { it.isNotBlank() }?.let { "heap=$it%" },
+                            info.cpu.takeIf { it.isNotBlank() }?.let { "cpu=$it%" }
+                        ).joinToString(", ")
+                        component.toolTipText = "${info.name} | ip=${info.ip}:${info.port} | $stats"
+                        if (stats.isNotEmpty()) "${value.name} ($stats)" else value.name
+                    } else {
+                        value.name
+                    }
+                }
                 ExplorerNodeType.TEMPLATE -> {
                     val info = value.templateInfo
                     if (info != null && info.indexPatterns.isNotEmpty()) {
@@ -71,6 +86,7 @@ class ExplorerCellRenderer : DefaultTreeCellRenderer() {
                     if (count > 0 && value.type in setOf(
                             ExplorerNodeType.INDICES_GROUP,
                             ExplorerNodeType.ALIASES_GROUP,
+                            ExplorerNodeType.NODES_GROUP,
                             ExplorerNodeType.DATA_STREAMS_GROUP,
                             ExplorerNodeType.TEMPLATES_GROUP
                         )

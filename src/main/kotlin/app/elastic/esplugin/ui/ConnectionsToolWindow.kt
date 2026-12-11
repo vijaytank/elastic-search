@@ -57,7 +57,7 @@ import javax.swing.tree.DefaultTreeModel
 /**
  * Tool window showing Elasticsearch connections, cluster explorer tree, and index details.
  */
-@Suppress("MagicNumber", "TooManyFunctions", "LabeledExpression", "LongMethod")
+@Suppress("MagicNumber", "TooManyFunctions", "LabeledExpression", "LongMethod", "CyclomaticComplexMethod")
 class ConnectionsToolWindowFactory : ToolWindowFactory {
 
     private lateinit var connectionCombo: JComboBox<ConnectionProfile>
@@ -66,6 +66,7 @@ class ConnectionsToolWindowFactory : ToolWindowFactory {
     private lateinit var clusterRoot: ExplorerTreeNode
     private lateinit var indicesGroup: ExplorerTreeNode
     private lateinit var aliasesGroup: ExplorerTreeNode
+    private lateinit var nodesGroup: ExplorerTreeNode
     private lateinit var dataStreamsGroup: ExplorerTreeNode
     private lateinit var templatesGroup: ExplorerTreeNode
     private lateinit var healthLabel: JLabel
@@ -77,6 +78,7 @@ class ConnectionsToolWindowFactory : ToolWindowFactory {
     private lateinit var testButton: JButton
     private lateinit var refreshButton: JButton
     private lateinit var createIndexButton: JButton
+    private lateinit var templatesButton: JButton
 
     private var currentProfile: ConnectionProfile? = null
     private var lastClusterData: ClusterData? = null
@@ -160,9 +162,11 @@ class ConnectionsToolWindowFactory : ToolWindowFactory {
         testButton = JButton("Test")
         refreshButton = JButton("Refresh")
         createIndexButton = JButton("New Index")
+        templatesButton = JButton("Templates/ILM")
         actionsPanel.add(testButton)
         actionsPanel.add(refreshButton)
         actionsPanel.add(createIndexButton)
+        actionsPanel.add(templatesButton)
 
         testButton.addActionListener {
             (connectionCombo.selectedItem as? ConnectionProfile)?.let { testConnection(project, it) }
@@ -179,6 +183,10 @@ class ConnectionsToolWindowFactory : ToolWindowFactory {
             CreateIndexDialog(project, profile) {
                 loadClusterData(project, profile)
             }.show()
+        }
+        templatesButton.addActionListener {
+            val profile = connectionCombo.selectedItem as? ConnectionProfile ?: return@addActionListener
+            TemplatesAndPipelinesDialog(project, profile).show()
         }
 
         filterField = JBTextField().apply {
@@ -208,11 +216,13 @@ class ConnectionsToolWindowFactory : ToolWindowFactory {
         clusterRoot = ExplorerTreeNode.createClusterRoot("Select a connection", null)
         indicesGroup = ExplorerTreeNode.createIndicesGroup()
         aliasesGroup = ExplorerTreeNode.createAliasesGroup()
+        nodesGroup = ExplorerTreeNode.createNodesGroup()
         dataStreamsGroup = ExplorerTreeNode.createDataStreamsGroup()
         templatesGroup = ExplorerTreeNode.createTemplatesGroup()
 
         clusterRoot.add(indicesGroup)
         clusterRoot.add(aliasesGroup)
+        clusterRoot.add(nodesGroup)
         clusterRoot.add(dataStreamsGroup)
         clusterRoot.add(templatesGroup)
 
@@ -270,6 +280,7 @@ class ConnectionsToolWindowFactory : ToolWindowFactory {
         val clearCacheItem = JMenuItem("Clear Index Cache")
         val openIdxItem = JMenuItem("Open Index")
         val closeIdxItem = JMenuItem("Close Index")
+        val copyIdxItem = JMenuItem("Copy / Reindex Index...")
         val deleteIdxItem = JMenuItem("Delete Index")
         val openDocsItem = JMenuItem("Open Elasticsearch Docs")
 
@@ -282,6 +293,7 @@ class ConnectionsToolWindowFactory : ToolWindowFactory {
         popupMenu.add(clearCacheItem)
         popupMenu.add(openIdxItem)
         popupMenu.add(closeIdxItem)
+        popupMenu.add(copyIdxItem)
         popupMenu.add(deleteIdxItem)
         popupMenu.addSeparator()
         popupMenu.add(openDocsItem)
@@ -311,10 +323,12 @@ class ConnectionsToolWindowFactory : ToolWindowFactory {
 
                 browseDocsItem.isVisible = isBrowsable
                 openQueryItem.isVisible = isBrowsable
-                listOf(refreshIdxItem, flushIdxItem, clearCacheItem, openIdxItem, closeIdxItem, deleteIdxItem)
-                    .forEach {
-                        it.isVisible = isIndex && isWritable
-                    }
+                listOf(
+                    refreshIdxItem, flushIdxItem, clearCacheItem,
+                    openIdxItem, closeIdxItem, copyIdxItem, deleteIdxItem
+                ).forEach {
+                    it.isVisible = isIndex && isWritable
+                }
                 popupMenu.show(explorerTree, e.x, e.y)
             }
         })
@@ -345,6 +359,13 @@ class ConnectionsToolWindowFactory : ToolWindowFactory {
         }
         closeIdxItem.addActionListener {
             runIndexOp(project, "Close Index", true) { svc, p, idx, ind -> svc.closeIndex(p, idx, ind) }
+        }
+        copyIdxItem.addActionListener {
+            val node = selectedNode() ?: return@addActionListener
+            val profile = currentProfile ?: return@addActionListener
+            CopyIndexDialog(project, profile, node.name) {
+                loadClusterData(project, profile)
+            }.show()
         }
         deleteIdxItem.addActionListener {
             runIndexOp(project, "Delete Index", true) { svc, p, idx, ind -> svc.deleteIndex(p, idx, ind) }
@@ -452,6 +473,7 @@ class ConnectionsToolWindowFactory : ToolWindowFactory {
         testButton.isEnabled = hasSelection
         refreshButton.isEnabled = hasSelection
         createIndexButton.isEnabled = hasSelection && currentProfile?.readOnly != true
+        templatesButton.isEnabled = hasSelection
     }
 
     private fun refreshCombo(selectInitial: Boolean) {
@@ -492,10 +514,12 @@ class ConnectionsToolWindowFactory : ToolWindowFactory {
         clusterRoot = ExplorerTreeNode.createClusterRoot("Select a connection", null)
         indicesGroup.removeAllChildren()
         aliasesGroup.removeAllChildren()
+        nodesGroup.removeAllChildren()
         dataStreamsGroup.removeAllChildren()
         templatesGroup.removeAllChildren()
         clusterRoot.add(indicesGroup)
         clusterRoot.add(aliasesGroup)
+        clusterRoot.add(nodesGroup)
         clusterRoot.add(dataStreamsGroup)
         clusterRoot.add(templatesGroup)
         treeModel.setRoot(clusterRoot)
@@ -508,11 +532,13 @@ class ConnectionsToolWindowFactory : ToolWindowFactory {
     private fun loadClusterData(project: Project, profile: ConnectionProfile) {
         indicesGroup.removeAllChildren()
         aliasesGroup.removeAllChildren()
+        nodesGroup.removeAllChildren()
         dataStreamsGroup.removeAllChildren()
         templatesGroup.removeAllChildren()
         clusterRoot = ExplorerTreeNode.createClusterRoot("${profile.name} (loading...)", null)
         clusterRoot.add(indicesGroup)
         clusterRoot.add(aliasesGroup)
+        clusterRoot.add(nodesGroup)
         clusterRoot.add(dataStreamsGroup)
         clusterRoot.add(templatesGroup)
         treeModel.setRoot(clusterRoot)
@@ -530,6 +556,7 @@ class ConnectionsToolWindowFactory : ToolWindowFactory {
                 clusterRoot = ExplorerTreeNode.createClusterRoot(clusterName, data.health)
                 clusterRoot.add(indicesGroup)
                 clusterRoot.add(aliasesGroup)
+                clusterRoot.add(nodesGroup)
                 clusterRoot.add(dataStreamsGroup)
                 clusterRoot.add(templatesGroup)
                 treeModel.setRoot(clusterRoot)
@@ -568,6 +595,7 @@ class ConnectionsToolWindowFactory : ToolWindowFactory {
     private fun updateTree(data: ClusterData) {
         indicesGroup.removeAllChildren()
         aliasesGroup.removeAllChildren()
+        nodesGroup.removeAllChildren()
         dataStreamsGroup.removeAllChildren()
         templatesGroup.removeAllChildren()
 
@@ -583,6 +611,10 @@ class ConnectionsToolWindowFactory : ToolWindowFactory {
             .filter { !hideSystem || !it.alias.startsWith(".") }
             .filter { filter.isEmpty() || it.alias.lowercase().contains(filter) }
             .forEach { aliasesGroup.add(ExplorerTreeNode.createAliasNode(it)) }
+
+        data.nodes
+            .filter { filter.isEmpty() || it.name.lowercase().contains(filter) }
+            .forEach { nodesGroup.add(ExplorerTreeNode.createNodeInfoNode(it)) }
 
         data.dataStreams
             .filter { !hideSystem || !it.name.startsWith(".") }

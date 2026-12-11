@@ -71,7 +71,17 @@ class PasswordSafeService {
 
     /** Remove all secrets for a profile. */
     fun removeProfile(profileId: String) {
-        for (field in listOf("password", "apiKey", "bearerToken")) {
+        val secretFields = listOf(
+            "password",
+            "apiKey",
+            "bearerToken",
+            "awsAccessKey",
+            "awsSecretKey",
+            "awsSessionToken",
+            "sshPassword",
+            "sshPassphrase"
+        )
+        for (field in secretFields) {
             remove(profileId, field)
         }
     }

@@ -123,20 +123,36 @@ class ExplorerService {
     }
 
     private fun loadHealth(restClient: RestClient): ClusterHealth {
-        val response = executeGet(restClient, "/_cluster/health")
-        val root = parseJson(response)
-        return ClusterHealth(
-            clusterName = root.get("cluster_name")?.asText() ?: "unknown",
-            status = root.get("status")?.asText() ?: "unknown",
-            timedOut = root.get("timed_out")?.asBoolean() ?: false,
-            numberOfNodes = root.get("number_of_nodes")?.asInt() ?: 0,
-            numberOfDataNodes = root.get("number_of_data_nodes")?.asInt() ?: 0,
-            activePrimaryShards = root.get("active_primary_shards")?.asInt() ?: 0,
-            activeShards = root.get("active_shards")?.asInt() ?: 0,
-            relocatingShards = root.get("relocating_shards")?.asInt() ?: 0,
-            initializingShards = root.get("initializing_shards")?.asInt() ?: 0,
-            unassignedShards = root.get("unassigned_shards")?.asInt() ?: 0
-        )
+        return try {
+            val response = executeGet(restClient, "/_cluster/health")
+            val root = parseJson(response)
+            ClusterHealth(
+                clusterName = root.get("cluster_name")?.asText() ?: "unknown",
+                status = root.get("status")?.asText() ?: "unknown",
+                timedOut = root.get("timed_out")?.asBoolean() ?: false,
+                numberOfNodes = root.get("number_of_nodes")?.asInt() ?: 0,
+                numberOfDataNodes = root.get("number_of_data_nodes")?.asInt() ?: 0,
+                activePrimaryShards = root.get("active_primary_shards")?.asInt() ?: 0,
+                activeShards = root.get("active_shards")?.asInt() ?: 0,
+                relocatingShards = root.get("relocating_shards")?.asInt() ?: 0,
+                initializingShards = root.get("initializing_shards")?.asInt() ?: 0,
+                unassignedShards = root.get("unassigned_shards")?.asInt() ?: 0
+            )
+        } catch (_: Exception) {
+            // Serverless OpenSearch / Kibana may not expose _cluster/health
+            ClusterHealth(
+                clusterName = "serverless",
+                status = "green",
+                timedOut = false,
+                numberOfNodes = 0,
+                numberOfDataNodes = 0,
+                activePrimaryShards = 0,
+                activeShards = 0,
+                relocatingShards = 0,
+                initializingShards = 0,
+                unassignedShards = 0
+            )
+        }
     }
 
     private fun loadIndices(restClient: RestClient): List<IndexInfo> {
@@ -162,7 +178,10 @@ class ExplorerService {
 
     private fun loadNodes(restClient: RestClient): List<NodeInfo> {
         return try {
-            val response = executeGet(restClient, "/_cat/nodes?format=json")
+            val response = executeGet(
+                restClient,
+                "/_cat/nodes?format=json&h=id,host,ip,port,node.role,role,name,version,heap.percent,cpu"
+            )
             val root = parseJson(response)
             val results = mutableListOf<NodeInfo>()
             for (node in root) {
@@ -171,8 +190,11 @@ class ExplorerService {
                     host = node.get("host")?.asText() ?: "unknown",
                     ip = node.get("ip")?.asText() ?: "unknown",
                     port = node.get("port")?.asText() ?: "0",
-                    role = node.get("role")?.asText() ?: "unknown",
-                    name = node.get("name")?.asText() ?: "unknown"
+                    role = node.get("node.role")?.asText() ?: node.get("role")?.asText() ?: "unknown",
+                    name = node.get("name")?.asText() ?: "unknown",
+                    version = node.get("version")?.asText() ?: "",
+                    heapPercent = node.get("heap.percent")?.asText() ?: "",
+                    cpu = node.get("cpu")?.asText() ?: ""
                 ))
             }
             results

@@ -53,10 +53,16 @@ class RequestExecutor {
         timeoutMs: Long = 30000,
         indicator: ProgressIndicator? = null
     ): RequestResult {
+        val savedQueries = SavedQueriesService.getInstance()
+        val resolvedRequest = request.copy(
+            path = savedQueries.substituteVariables(request.path),
+            rawBody = savedQueries.substituteVariables(request.rawBody)
+        )
+
         // Read-only guard: fail closed before any network I/O
-        val guardResult = requestGuard.check(profile, request)
+        val guardResult = requestGuard.check(profile, resolvedRequest)
         if (guardResult != RequestGuardResult.ALLOWED) {
-            recordHistory(profile, request, 0, null, blocked = true)
+            recordHistory(profile, resolvedRequest, 0, null, blocked = true)
             return RequestResult(
                 statusCode = 0,
                 error = "Request blocked: ${requestGuard.getBlockReason(guardResult)}"
@@ -76,10 +82,10 @@ class RequestExecutor {
             val transport = client._transport() as co.elastic.clients.transport.rest_client.RestClientTransport
             val restClient = transport.restClient()
 
-            val esRequest = org.elasticsearch.client.Request(request.method.uppercase(), request.path)
-            if (request.hasBody) {
+            val esRequest = org.elasticsearch.client.Request(resolvedRequest.method.uppercase(), resolvedRequest.path)
+            if (resolvedRequest.hasBody) {
                 val entity = org.apache.http.entity.StringEntity(
-                    request.rawBody,
+                    resolvedRequest.rawBody,
                     org.apache.http.entity.ContentType.APPLICATION_JSON
                 )
                 esRequest.setEntity(entity)
@@ -102,14 +108,14 @@ class RequestExecutor {
             )
 
             // Record in query history
-            recordHistory(profile, request, response.statusLine.statusCode, body)
+            recordHistory(profile, resolvedRequest, response.statusLine.statusCode, body)
 
             result
         } catch (ex: CancellationException) {
             throw ex
         } catch (ex: Exception) {
             indicator?.checkCanceled() // re-throw if cancelled
-            recordHistory(profile, request, 0, null)
+            recordHistory(profile, resolvedRequest, 0, null)
             RequestResult(
                 statusCode = 0,
                 durationMs = System.currentTimeMillis() - startTime,

@@ -224,11 +224,14 @@ class DocumentService {
 
     private fun buildSearchBody(params: DocumentSearchParams): String {
         val root = objectMapper.createObjectNode()
-        val queryNode = root.putObject("query")
         if (!params.queryString.isNullOrBlank()) {
-            queryNode.putObject("query_string").put("query", params.queryString)
+            if (params.useKql) {
+                root.set<JsonNode>("query", app.elastic.esplugin.core.KqlTranslator.toQueryDsl(params.queryString))
+            } else {
+                root.putObject("query").putObject("query_string").put("query", params.queryString)
+            }
         } else {
-            queryNode.putObject("match_all")
+            root.putObject("query").putObject("match_all")
         }
         root.put("size", params.size)
         if (params.searchAfter != null && params.searchAfter.isNotEmpty()) {

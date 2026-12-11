@@ -43,7 +43,10 @@ data class NodeInfo(
     val ip: String,
     val port: String,
     val role: String,
-    val name: String
+    val name: String,
+    val version: String = "",
+    val heapPercent: String = "",
+    val cpu: String = ""
 )
 
 /**

@@ -1,9 +1,10 @@
 package app.elastic.esplugin.ui
 
-import app.elastic.esplugin.core.ClusterHealth
-import app.elastic.esplugin.core.IndexInfo
 import app.elastic.esplugin.core.AliasInfo
+import app.elastic.esplugin.core.ClusterHealth
 import app.elastic.esplugin.core.DataStreamInfo
+import app.elastic.esplugin.core.IndexInfo
+import app.elastic.esplugin.core.NodeInfo
 import app.elastic.esplugin.core.TemplateInfo
 import javax.swing.tree.DefaultMutableTreeNode
 import java.util.Enumeration
@@ -17,6 +18,8 @@ enum class ExplorerNodeType {
     INDEX,
     ALIASES_GROUP,
     ALIAS,
+    NODES_GROUP,
+    NODE,
     DATA_STREAMS_GROUP,
     DATA_STREAM,
     TEMPLATES_GROUP,
@@ -52,6 +55,9 @@ class ExplorerTreeNode private constructor(
     var templateInfo: TemplateInfo? = null
         private set
 
+    var nodeInfo: NodeInfo? = null
+        private set
+
     fun setClusterHealth(health: ClusterHealth) {
         clusterHealth = health
     }
@@ -74,6 +80,8 @@ class ExplorerTreeNode private constructor(
         ExplorerNodeType.INDEX -> name
         ExplorerNodeType.ALIASES_GROUP -> "Aliases"
         ExplorerNodeType.ALIAS -> "$name"
+        ExplorerNodeType.NODES_GROUP -> "Nodes"
+        ExplorerNodeType.NODE -> name
         ExplorerNodeType.DATA_STREAMS_GROUP -> "Data Streams"
         ExplorerNodeType.DATA_STREAM -> name
         ExplorerNodeType.TEMPLATES_GROUP -> "Templates"
@@ -117,6 +125,15 @@ class ExplorerTreeNode private constructor(
         fun createAliasNode(info: AliasInfo): ExplorerTreeNode {
             val node = ExplorerTreeNode(ExplorerNodeType.ALIAS, info.alias)
             node.setAliasInfo(info)
+            return node
+        }
+
+        fun createNodesGroup(): ExplorerTreeNode =
+            ExplorerTreeNode(ExplorerNodeType.NODES_GROUP, "Nodes")
+
+        fun createNodeInfoNode(info: NodeInfo): ExplorerTreeNode {
+            val node = ExplorerTreeNode(ExplorerNodeType.NODE, info.name)
+            node.nodeInfo = info
             return node
         }
 

@@ -104,6 +104,12 @@ class EsCompletionContributor : CompletionContributor() {
         "suggest", "collapse", "inner_hits", "knn", "vector"
     )
 
+    private val painlessKeywords = listOf(
+        "ctx._source", "params", "doc", "def", "if", "else", "for", "while", "return",
+        "Math", "Instant", "ZonedDateTime", "StringBuilder", "Pattern", "Matcher",
+        "emit", "painless", "Debug.explain", "Collection", "List", "Map", "Set"
+    )
+
     private val esLanguage = EsLanguage
     private val mappingCache = MappingCacheService()
 
@@ -112,6 +118,7 @@ class EsCompletionContributor : CompletionContributor() {
             CompletionType.BASIC,
             PlatformPatterns.psiElement().withLanguage(esLanguage),
             object : CompletionProvider<CompletionParameters>() {
+                @Suppress("LongMethod")
                 override fun addCompletions(
                     parameters: CompletionParameters,
                     context: ProcessingContext,
@@ -168,9 +175,16 @@ class EsCompletionContributor : CompletionContributor() {
                         }
                     }
 
-                    // Inside JSON body -> suggest query DSL keywords
+                    // Inside JSON body -> suggest query DSL keywords & Painless keywords
                     if (isInsideJsonBody(start)) {
                         val lastJsonWord = getLastJsonWord(start)
+                        if (isInsideScriptContext(start)) {
+                            painlessKeywords
+                                .filter { it.lowercase().startsWith(lastJsonWord.lowercase()) }
+                                .forEach { kw ->
+                                    result.addElement(LookupElementBuilder.create(kw).withTypeText("painless", true))
+                                }
+                        }
                         queryDslKeywords
                             .filter { it.startsWith(lastJsonWord.lowercase()) }
                             .forEach { keyword ->
@@ -202,6 +216,11 @@ class EsCompletionContributor : CompletionContributor() {
         val openBraces = text.count { it == '{' }
         val closeBraces = text.count { it == '}' }
         return openBraces > closeBraces
+    }
+
+    private fun isInsideScriptContext(text: String): Boolean {
+        val recent = text.takeLast(300).lowercase()
+        return recent.contains("\"script\"") || recent.contains("\"source\"") || recent.contains("\"painless\"")
     }
 
     private fun getLastJsonWord(text: String): String {

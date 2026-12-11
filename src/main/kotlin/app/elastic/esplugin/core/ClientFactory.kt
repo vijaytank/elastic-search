@@ -5,13 +5,17 @@ import com.intellij.openapi.application.ApplicationManager
 import co.elastic.clients.elasticsearch.ElasticsearchClient
 import co.elastic.clients.json.jackson.JacksonJsonpMapper
 import co.elastic.clients.transport.rest_client.RestClientTransport
+import com.fasterxml.jackson.databind.ObjectMapper
 import org.apache.http.Header
 import org.apache.http.HttpHost
 import org.apache.http.message.BasicHeader
 import org.apache.http.ssl.SSLContexts
+import org.apache.http.util.EntityUtils
+import org.elasticsearch.client.Request
 import org.elasticsearch.client.RestClient
 import java.io.FileInputStream
 import java.net.URI
+import java.nio.charset.StandardCharsets
 import java.security.KeyStore
 import java.security.cert.CertificateFactory
 import javax.net.ssl.SSLContext
@@ -32,7 +36,8 @@ object ClientFactory {
      * @throws IllegalArgumentException if the profile has no valid URLs or invalid CA cert
      */
     fun createRestClient(profile: ConnectionProfile): RestClient {
-        val urls = profile.urls.map { it.trim() }.filter { it.isNotEmpty() }
+        val effectiveProfile = SshTunnelManager.resolveEffectiveProfile(profile)
+        val urls = effectiveProfile.urls.map { it.trim() }.filter { it.isNotEmpty() }
         if (urls.isEmpty()) {
             throw IllegalArgumentException("No URLs configured for connection '${profile.name}'")
         }
@@ -41,7 +46,7 @@ object ClientFactory {
         val builder = RestClient.builder(*hosts)
 
         // Configure auth + default headers
-        val headers = buildHeaders(profile)
+        val headers = buildHeaders(effectiveProfile)
         if (headers.isNotEmpty()) {
             builder.setDefaultHeaders(headers.toTypedArray())
         }
@@ -56,15 +61,24 @@ object ClientFactory {
                 .setSocketTimeout(socketTimeout)
         }
 
-        // Configure TLS in a single HttpClientConfigCallback
-        val sslContext = buildSslContext(profile)
-        if (sslContext != null || profile.tls.skipVerify) {
+        // Configure TLS + AWS SigV4 in a single HttpClientConfigCallback
+        val sslContext = buildSslContext(effectiveProfile)
+        val useSigV4 = effectiveProfile.authType == AuthType.AWS_SIGV4
+        val originalHost = URI.create(profile.urls.first().trim()).let { uri ->
+            if (uri.port > 0) "${uri.host}:${uri.port}" else (uri.host ?: "localhost")
+        }
+        if (sslContext != null || effectiveProfile.tls.skipVerify || useSigV4) {
             builder.setHttpClientConfigCallback { httpClientBuilder ->
                 if (sslContext != null) {
                     httpClientBuilder.setSSLContext(sslContext)
                 }
-                if (profile.tls.skipVerify) {
+                if (effectiveProfile.tls.skipVerify) {
                     httpClientBuilder.setSSLHostnameVerifier { _, _ -> true }
+                }
+                if (useSigV4) {
+                    httpClientBuilder.addInterceptorLast(
+                        AwsSigV4Signer(effectiveProfile.awsConfig, originalHost)
+                    )
                 }
                 httpClientBuilder
             }
@@ -115,7 +129,7 @@ object ClientFactory {
             AuthType.BEARER -> {
                 headers.add(BasicHeader("Authorization", "Bearer ${profile.bearerToken}"))
             }
-            AuthType.NONE -> { /* no auth */ }
+            AuthType.AWS_SIGV4, AuthType.NONE -> { /* SigV4 handled by interceptor */ }
         }
         profile.defaultHeaders.forEach { (k, v) ->
             if (k.isNotBlank()) {
@@ -148,29 +162,66 @@ object ClientFactory {
     }
 
     /**
-     * Calls GET / on the cluster and returns the version and cluster name.
-     * Throws on auth/network errors so callers can map them to friendly messages.
+     * Calls GET / (or /api/status for Kibana) on the cluster and returns version, engine, and cluster name.
+     * Uses raw [RestClient] so it works across all ES (5.x-9.x), OpenSearch (1.x-2.x),
+     * AWS Managed / Serverless OpenSearch, and Kibana without client-version deserialization errors.
      */
     fun identifyCluster(profile: ConnectionProfile): ClusterInfo {
-        val client = createClient(profile)
+        val restClient = createRestClient(profile)
+        val mapper = ObjectMapper()
         return try {
-            val response = client.info()
-            val version = response.version()?.number() ?: "unknown"
-            val clusterName = response.clusterName() ?: "unknown"
-
-            // Cache the version for feature gating
-            val versionDetector = ApplicationManager.getApplication().getService(VersionDetector::class.java)
-            val parsed = VersionDetector().parseVersion(version)
-            if (parsed != null) {
-                versionDetector.setVersion(parsed)
+            if (profile.engineType == EngineType.KIBANA) {
+                val response = restClient.performRequest(Request("GET", "/api/status"))
+                val body = response.entity?.let { EntityUtils.toString(it, StandardCharsets.UTF_8) } ?: "{}"
+                val root = mapper.readTree(body)
+                val version = root.path("version").path("number").asText("unknown")
+                val name = root.path("name").asText(profile.name.ifBlank { "Kibana" })
+                updateVersionDetector(version, EngineType.KIBANA)
+                return ClusterInfo(name, version, "kibana", "green", EngineType.KIBANA)
             }
 
-            ClusterInfo(clusterName, version, response.clusterUuid() ?: "unknown", null)
+            if (profile.engineType == EngineType.OPENSEARCH_SERVERLESS ||
+                (profile.authType == AuthType.AWS_SIGV4 && profile.awsConfig.service == "aoss")
+            ) {
+                // AOSS does not support GET / cluster info; verify connectivity via _cat/indices
+                restClient.performRequest(Request("GET", "/_cat/indices?format=json"))
+                updateVersionDetector("2.0.0", EngineType.OPENSEARCH_SERVERLESS)
+                return ClusterInfo(
+                    profile.name.ifBlank { "OpenSearch Serverless" },
+                    "serverless",
+                    "aoss",
+                    "green",
+                    EngineType.OPENSEARCH_SERVERLESS
+                )
+            }
+
+            val response = restClient.performRequest(Request("GET", "/"))
+            val body = response.entity?.let { EntityUtils.toString(it, StandardCharsets.UTF_8) } ?: "{}"
+            val root = mapper.readTree(body)
+            val versionNode = root.path("version")
+            val version = versionNode.path("number").asText("unknown")
+            val distribution = versionNode.path("distribution").asText("")
+            val engine = when {
+                profile.engineType != EngineType.AUTO -> profile.engineType
+                distribution.equals("opensearch", ignoreCase = true) -> EngineType.OPENSEARCH
+                else -> EngineType.ELASTICSEARCH
+            }
+            val clusterName = root.path("cluster_name").asText("unknown")
+            val clusterUuid = root.path("cluster_uuid").asText("unknown")
+
+            updateVersionDetector(version, engine)
+            ClusterInfo(clusterName, version, clusterUuid, null, engine)
         } catch (e: Exception) {
             throw RuntimeException("Failed to connect to ${profile.urls.joinToString(", ")}: ${e.message}", e)
         } finally {
-            client.close()
+            restClient.close()
         }
+    }
+
+    private fun updateVersionDetector(version: String, engine: EngineType) {
+        val vd = ApplicationManager.getApplication()?.getService(VersionDetector::class.java) ?: return
+        vd.setEngine(engine)
+        vd.parseVersion(version, engine)?.let { vd.setVersion(it) }
     }
 }
 
@@ -179,5 +230,6 @@ data class ClusterInfo(
     val clusterName: String,
     val version: String,
     val clusterUuid: String,
-    val status: String?
+    val status: String?,
+    val engineType: EngineType = EngineType.ELASTICSEARCH
 )

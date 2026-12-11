@@ -2,6 +2,8 @@ package app.elastic.esplugin.ui
 
 import app.elastic.esplugin.core.ConnectionProfile
 import app.elastic.esplugin.core.ConnectionService
+import app.elastic.esplugin.service.BulkDataService
+import app.elastic.esplugin.service.DataFormat
 import app.elastic.esplugin.service.DocumentService
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.progress.ProgressIndicator
@@ -28,7 +30,7 @@ import javax.swing.SwingConstants
 /**
  * Tool window for browsing, viewing, editing, and exporting Elasticsearch documents.
  */
-@Suppress("MagicNumber")
+@Suppress("MagicNumber", "TooGenericExceptionCaught")
 class DocumentsToolWindowFactory : ToolWindowFactory {
 
     private lateinit var project: Project
@@ -107,9 +109,15 @@ class DocumentsToolWindowFactory : ToolWindowFactory {
         }
         val exportJsonBtn = JButton("Export JSON")
         val exportCsvBtn = JButton("Export CSV")
+        val exportDumpBtn = JButton("Export Dump (All)")
+        val importBtn = JButton("Import...").apply {
+            isEnabled = !profile.readOnly
+        }
         toolbar.add(newDocBtn)
         toolbar.add(exportJsonBtn)
         toolbar.add(exportCsvBtn)
+        toolbar.add(exportDumpBtn)
+        toolbar.add(importBtn)
 
         tablePanel.tableSelectionModel.addListSelectionListener { e ->
             if (e.valueIsAdjusting) return@addListSelectionListener
@@ -119,6 +127,8 @@ class DocumentsToolWindowFactory : ToolWindowFactory {
 
         exportJsonBtn.addActionListener { exportResults(mainPanel, tablePanel, isJson = true) }
         exportCsvBtn.addActionListener { exportResults(mainPanel, tablePanel, isJson = false) }
+        exportDumpBtn.addActionListener { exportFullIndex(mainPanel, profile, tablePanel) }
+        importBtn.addActionListener { importToIndex(mainPanel, profile, tablePanel) }
 
         mainPanel.add(toolbar, BorderLayout.NORTH)
         mainPanel.add(splitter, BorderLayout.CENTER)
@@ -156,6 +166,86 @@ class DocumentsToolWindowFactory : ToolWindowFactory {
                     } catch (e: Exception) {
                         ApplicationManager.getApplication().invokeLater {
                             Messages.showErrorDialog(project, e.message ?: "Export failed", "Export Failed")
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    private fun exportFullIndex(parent: JPanel, profile: ConnectionProfile, tablePanel: DocumentTablePanel) {
+        val index = tablePanel.getCurrentIndex()
+        if (index.isEmpty()) {
+            Messages.showWarningDialog(project, "Select or enter an index first.", "Export Dump")
+            return
+        }
+        val formats = arrayOf("NDJSON Dump (.ndjson)", "JSON Array (.json)", "CSV (.csv)")
+        val choice = Messages.showChooseDialog(
+            project, "Select export format for '$index':", "Export Full Index", null, formats, formats[0]
+        )
+        if (choice < 0) return
+        val (format, ext) = when (choice) {
+            1 -> DataFormat.JSON to "json"
+            2 -> DataFormat.CSV to "csv"
+            else -> DataFormat.DUMP_NDJSON to "ndjson"
+        }
+        val chooser = JFileChooser().apply {
+            dialogTitle = "Export Full Index ($ext)"
+            selectedFile = File("$index-dump.$ext")
+        }
+        if (chooser.showSaveDialog(parent) != JFileChooser.APPROVE_OPTION) return
+        val file = chooser.selectedFile
+        ProgressManager.getInstance().run(
+            object : Task.Backgroundable(project, "Exporting '$index' ($ext)", true) {
+                override fun run(indicator: ProgressIndicator) {
+                    try {
+                        val count = BulkDataService().exportIndex(profile, index, format, file, indicator = indicator)
+                        ApplicationManager.getApplication().invokeLater {
+                            Messages.showInfoMessage(
+                                project, "Exported $count documents to ${file.absolutePath}", "Export Complete"
+                            )
+                        }
+                    } catch (ex: Exception) {
+                        ApplicationManager.getApplication().invokeLater {
+                            Messages.showErrorDialog(project, ex.message ?: "Export failed", "Export Failed")
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    private fun importToIndex(parent: JPanel, profile: ConnectionProfile, tablePanel: DocumentTablePanel) {
+        val index = tablePanel.getCurrentIndex()
+        if (index.isEmpty()) {
+            Messages.showWarningDialog(project, "Select or enter a target index first.", "Import")
+            return
+        }
+        val chooser = JFileChooser().apply { dialogTitle = "Import CSV, JSON, or NDJSON Dump into '$index'" }
+        if (chooser.showOpenDialog(parent) != JFileChooser.APPROVE_OPTION) return
+        val file = chooser.selectedFile
+        val format = when (file.extension.lowercase()) {
+            "csv" -> DataFormat.CSV
+            "json" -> DataFormat.JSON
+            else -> DataFormat.DUMP_NDJSON
+        }
+        ProgressManager.getInstance().run(
+            object : Task.Backgroundable(project, "Importing into '$index'", true) {
+                override fun run(indicator: ProgressIndicator) {
+                    try {
+                        val report = BulkDataService().importFile(profile, index, format, file, indicator = indicator)
+                        ApplicationManager.getApplication().invokeLater {
+                            val errSuffix = if (report.errors.isNotEmpty()) {
+                                "\nErrors:\n${report.errors.joinToString("\n")}"
+                            } else ""
+                            val msg = "Total: ${report.totalDocs}, Succeeded: ${report.succeeded}, " +
+                                "Failed: ${report.failed}$errSuffix"
+                            Messages.showInfoMessage(project, msg, "Import Complete")
+                            tablePanel.refresh()
+                        }
+                    } catch (ex: Exception) {
+                        ApplicationManager.getApplication().invokeLater {
+                            Messages.showErrorDialog(project, ex.message ?: "Import failed", "Import Failed")
                         }
                     }
                 }

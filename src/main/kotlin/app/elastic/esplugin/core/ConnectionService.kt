@@ -118,7 +118,16 @@ class ConnectionService : PersistentStateComponent<Element> {
         return profile.copy(
             password = ps.get(profile.id, "password") ?: "",
             apiKey = ps.get(profile.id, "apiKey") ?: "",
-            bearerToken = ps.get(profile.id, "bearerToken") ?: ""
+            bearerToken = ps.get(profile.id, "bearerToken") ?: "",
+            awsConfig = profile.awsConfig.copy(
+                accessKey = ps.get(profile.id, "awsAccessKey") ?: "",
+                secretKey = ps.get(profile.id, "awsSecretKey") ?: "",
+                sessionToken = ps.get(profile.id, "awsSessionToken") ?: ""
+            ),
+            sshTunnel = profile.sshTunnel.copy(
+                password = ps.get(profile.id, "sshPassword") ?: "",
+                passphrase = ps.get(profile.id, "sshPassphrase") ?: ""
+            )
         )
     }
 

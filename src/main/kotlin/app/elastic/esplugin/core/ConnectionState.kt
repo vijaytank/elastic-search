@@ -101,10 +101,27 @@ class ConnectionStateSerializer {
         el.addContent(tlsEl)
 
         el.setAttribute("username", p.username)
+        el.setAttribute("engineType", p.engineType.name)
+        p.cloudId?.takeIf { it.isNotBlank() }?.let { el.setAttribute("cloudId", it) }
+
+        val awsEl = Element("aws")
+        awsEl.setAttribute("region", p.awsConfig.region)
+        awsEl.setAttribute("service", p.awsConfig.service)
+        el.addContent(awsEl)
+
+        val sshEl = Element("ssh")
+        sshEl.setAttribute("enabled", p.sshTunnel.enabled.toString())
+        sshEl.setAttribute("host", p.sshTunnel.host)
+        sshEl.setAttribute("port", p.sshTunnel.port.toString())
+        sshEl.setAttribute("username", p.sshTunnel.username)
+        sshEl.setAttribute("authMethod", p.sshTunnel.authMethod.name)
+        sshEl.setAttribute("privateKeyPath", p.sshTunnel.privateKeyPath)
+        el.addContent(sshEl)
 
         return el
     }
 
+    @Suppress("LongMethod", "CyclomaticComplexMethod")
     @Throws(JDOMException::class)
     private fun deserializeProfile(el: Element): ConnectionProfile? {
         val id = el.getAttributeValue("id") ?: return null
@@ -131,6 +148,28 @@ class ConnectionStateSerializer {
         )
 
         val username = el.getAttributeValue("username") ?: ""
+        val engineType = el.getAttributeValue("engineType")
+            ?.let { runCatching { EngineType.valueOf(it) }.getOrNull() }
+            ?: EngineType.AUTO
+        val cloudId = el.getAttributeValue("cloudId")
+
+        val awsEl = el.getChild("aws")
+        val awsConfig = AwsSigV4Config(
+            region = awsEl?.getAttributeValue("region") ?: "us-east-1",
+            service = awsEl?.getAttributeValue("service") ?: "es"
+        )
+
+        val sshEl = el.getChild("ssh")
+        val sshTunnel = SshTunnelConfig(
+            enabled = sshEl?.getAttributeValue("enabled")?.toBoolean() ?: false,
+            host = sshEl?.getAttributeValue("host") ?: "",
+            port = sshEl?.getAttributeValue("port")?.toIntOrNull() ?: 22,
+            username = sshEl?.getAttributeValue("username") ?: "",
+            authMethod = sshEl?.getAttributeValue("authMethod")
+                ?.let { runCatching { SshAuthMethod.valueOf(it) }.getOrNull() }
+                ?: SshAuthMethod.PRIVATE_KEY,
+            privateKeyPath = sshEl?.getAttributeValue("privateKeyPath") ?: ""
+        )
 
         return ConnectionProfile(
             id = id,
@@ -144,7 +183,11 @@ class ConnectionStateSerializer {
             tls = tls,
             defaultHeaders = defaultHeaders,
             readOnly = readOnly,
-            environmentTag = environmentTag
+            environmentTag = environmentTag,
+            engineType = engineType,
+            cloudId = cloudId,
+            awsConfig = awsConfig,
+            sshTunnel = sshTunnel
         )
     }
 }

@@ -4,8 +4,10 @@ import app.elastic.esplugin.core.ConnectionProfile
 import app.elastic.esplugin.core.DocumentHit
 import app.elastic.esplugin.core.DocumentSearchParams
 import app.elastic.esplugin.core.DocumentSearchResult
+import app.elastic.esplugin.core.MappingCacheService
 import app.elastic.esplugin.service.DocumentService
 import app.elastic.esplugin.service.ExplorerService
+import app.elastic.esplugin.service.IndexOperationsService
 import app.elastic.esplugin.settings.ConnectionSettings
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.progress.ProgressIndicator
@@ -21,18 +23,22 @@ import java.awt.BorderLayout
 import java.awt.Dimension
 import java.awt.FlowLayout
 import java.awt.event.ActionListener
+import java.awt.event.KeyAdapter
+import java.awt.event.KeyEvent
 import javax.swing.Box
 import javax.swing.JButton
 import javax.swing.JComboBox
 import javax.swing.JLabel
+import javax.swing.JMenuItem
 import javax.swing.JPanel
+import javax.swing.JPopupMenu
 import javax.swing.ListSelectionModel
 import javax.swing.table.AbstractTableModel
 
 /**
  * Panel showing a paginated table of Elasticsearch documents for an index.
  */
-@Suppress("MagicNumber")
+@Suppress("MagicNumber", "TooGenericExceptionCaught")
 class DocumentTablePanel(
     private val project: Project,
     private val profile: ConnectionProfile
@@ -49,6 +55,7 @@ class DocumentTablePanel(
     private val table: JBTable
     private val tableModel: DocumentTableModel
     private val indexCombo: JComboBox<String>
+    private val queryModeCombo: JComboBox<String>
     private val queryField: JBTextField
     private val sortField: JBTextField
     private val pageSizeField: JBTextField
@@ -57,6 +64,7 @@ class DocumentTablePanel(
     private val prevButton: JButton
     private val nextButton: JButton
     private val refreshButton: JButton
+    private val mappingCache = MappingCacheService()
 
     init {
         layout = BorderLayout(4, 4)
@@ -72,10 +80,14 @@ class DocumentTablePanel(
             toolTipText = "Index name or pattern (e.g. my-index, logs-*)"
             minimumSize = Dimension(120, 28)
         }
-        queryField = JBTextField().apply {
-            emptyText.text = "query_string (e.g. status:error)"
-            toolTipText = "Elasticsearch query_string filter"
+        queryModeCombo = JComboBox(arrayOf("KQL", "query_string")).apply {
+            toolTipText = "Search syntax: KQL (status: 200 and host: web*) or Elasticsearch query_string"
         }
+        queryField = JBTextField().apply {
+            emptyText.text = "KQL (e.g. status:200 and not host:test*) — Ctrl+Space for fields"
+            toolTipText = "Press Ctrl+Space for field-name autocomplete"
+        }
+        installFieldAutocomplete()
         refreshButton = JButton("Search")
 
         val indexBox = JPanel(BorderLayout(4, 0)).apply {
@@ -83,7 +95,7 @@ class DocumentTablePanel(
             add(indexCombo, BorderLayout.CENTER)
         }
         val queryBox = JPanel(BorderLayout(4, 0)).apply {
-            add(JLabel("Query:"), BorderLayout.WEST)
+            add(queryModeCombo, BorderLayout.WEST)
             add(queryField, BorderLayout.CENTER)
         }
         val fieldsRow = JPanel(java.awt.GridLayout(1, 2, 6, 0)).apply {
@@ -200,7 +212,8 @@ class DocumentTablePanel(
             sort = sortField.text.trim().takeIf { it.isNotEmpty() },
             size = pageSize,
             from = if (useSearchAfter) 0 else fromOffset,
-            searchAfter = currentParams.searchAfter
+            searchAfter = currentParams.searchAfter,
+            useKql = queryModeCombo.selectedItem == "KQL"
         )
 
         ProgressManager.getInstance().run(
@@ -279,32 +292,123 @@ class DocumentTablePanel(
     val tableSelectionModel: ListSelectionModel
         get() = table.selectionModel
 
+    private fun installFieldAutocomplete() {
+        queryField.addKeyListener(object : KeyAdapter() {
+            override fun keyPressed(e: KeyEvent) {
+                if (e.isControlDown && e.keyCode == KeyEvent.VK_SPACE) {
+                    e.consume()
+                    showFieldSuggestionsPopup()
+                }
+            }
+        })
+    }
+
+    private fun showFieldSuggestionsPopup() {
+        val index = getCurrentIndex()
+        if (index.isEmpty()) return
+        ProgressManager.getInstance().run(
+            object : Task.Backgroundable(project, "Loading fields for '$index'", false) {
+                override fun run(indicator: ProgressIndicator) {
+                    val fields = mappingCache.getFieldNames(profile, index) { prof, idx ->
+                        val res = IndexOperationsService().getMappings(prof, idx, indicator)
+                        if (!res.isSuccess) emptyList()
+                        else MappingCacheService.parseMapping(res.body)
+                    }
+                    val paths = fields.flatMap { f -> f.collectPaths().map { it to f.type } }.distinctBy { it.first }
+                    if (paths.isEmpty()) return
+                    ApplicationManager.getApplication().invokeLater {
+                        val popup = JPopupMenu()
+                        val text = queryField.text
+                        val tokenStart = text.lastIndexOfAny(charArrayOf(' ', '(', ':')) + 1
+                        val prefix = text.substring(tokenStart).lowercase()
+                        val matches = paths.filter { it.first.lowercase().startsWith(prefix) }.take(20)
+                        (matches.ifEmpty { paths.take(20) }).forEach { (path, type) ->
+                            val item = JMenuItem("$path ($type)")
+                            item.addActionListener {
+                                val updated = text.substring(0, tokenStart) + path + ": "
+                                queryField.text = updated
+                                queryField.caretPosition = updated.length
+                            }
+                            popup.add(item)
+                        }
+                        popup.show(queryField, 0, queryField.height)
+                    }
+                }
+            }
+        )
+    }
+
     private inner class DocumentTableModel : AbstractTableModel() {
         val hits: MutableList<DocumentHit> = mutableListOf()
+        private var sourceColumns: List<String> = emptyList()
 
         override fun getRowCount(): Int = hits.size
 
-        override fun getColumnCount(): Int = 2
+        override fun getColumnCount(): Int = 1 + sourceColumns.size
 
-        override fun getColumnName(column: Int): String = when (column) {
-            0 -> "_id"
-            1 -> "_source preview"
-            else -> ""
-        }
+        override fun getColumnName(column: Int): String =
+            if (column == 0) "_id" else sourceColumns[column - 1]
+
+        override fun isCellEditable(rowIndex: Int, columnIndex: Int): Boolean =
+            columnIndex > 0 && !profile.readOnly
 
         override fun getValueAt(row: Int, column: Int): Any? {
             val hit = hits[row]
-            return when (column) {
-                0 -> hit.id
-                1 -> hit.source?.toString()?.take(200) ?: "null"
-                else -> null
+            if (column == 0) return hit.id
+            val field = sourceColumns[column - 1]
+            val node = hit.source?.get(field) ?: return ""
+            return if (node.isValueNode) node.asText() else node.toString()
+        }
+
+        override fun setValueAt(aValue: Any?, rowIndex: Int, columnIndex: Int) {
+            if (profile.readOnly || columnIndex <= 0) return
+            val hit = hits.getOrNull(rowIndex) ?: return
+            val field = sourceColumns.getOrNull(columnIndex - 1) ?: return
+            val newValueStr = aValue?.toString() ?: ""
+
+            val typedValue: Any? = when {
+                newValueStr.equals("true", ignoreCase = true) -> true
+                newValueStr.equals("false", ignoreCase = true) -> false
+                newValueStr.toLongOrNull() != null -> newValueStr.toLong()
+                newValueStr.toDoubleOrNull() != null -> newValueStr.toDouble()
+                else -> newValueStr
             }
+            val patch = mapOf(field to typedValue)
+            val seqNo = hit.seqNo ?: 0L
+            val primaryTerm = hit.primaryTerm ?: 1L
+
+            ProgressManager.getInstance().run(
+                object : Task.Backgroundable(project, "Updating document '${hit.id}'", false) {
+                    override fun run(indicator: ProgressIndicator) {
+                        try {
+                            documentService.updateDocument(
+                                profile, hit.index, hit.id, patch,
+                                seqNo, primaryTerm, indicator
+                            )
+                            ApplicationManager.getApplication().invokeLater {
+                                refresh()
+                            }
+                        } catch (ex: Exception) {
+                            ApplicationManager.getApplication().invokeLater {
+                                Messages.showErrorDialog(project, ex.message ?: "Update failed", "Inline Edit Failed")
+                            }
+                        }
+                    }
+                }
+            )
         }
 
         fun setHits(newHits: List<DocumentHit>) {
             hits.clear()
             hits.addAll(newHits)
-            fireTableDataChanged()
+            val cols = linkedSetOf<String>()
+            newHits.mapNotNull { it.source }.filter { it.isObject }.forEach { src ->
+                src.fieldNames().forEach { name ->
+                    if (cols.size < 20) cols.add(name)
+                }
+            }
+            sourceColumns = cols.toList()
+            fireTableStructureChanged()
         }
     }
 }
