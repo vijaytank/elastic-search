@@ -1,5 +1,6 @@
 package app.elastic.esplugin.editor
 
+import app.elastic.esplugin.core.ConnectionService
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.wm.ToolWindow
 import com.intellij.openapi.wm.ToolWindowFactory
@@ -7,6 +8,7 @@ import com.intellij.openapi.wm.ToolWindowManager
 import com.intellij.ui.content.Content
 import javax.swing.*
 import java.awt.*
+import java.awt.Color
 
 /**
  * Holds the last response data for the response viewer tool window.
@@ -61,8 +63,13 @@ class ResponseViewerPanel(private val project: Project) {
     private val statusLabel = JLabel("Status: --")
     private val timeLabel = JLabel("Time: --")
     private val sizeLabel = JLabel("Size: --")
+    private val readOnlyBadge = JLabel("READ-ONLY")
 
     init {
+        readOnlyBadge.foreground = Color.RED
+        readOnlyBadge.font = Font(readOnlyBadge.font.fontName, Font.BOLD, 12)
+        readOnlyBadge.isVisible = false
+
         component.border = javax.swing.BorderFactory.createEmptyBorder(10, 10, 10, 10)
 
         // Top info panel
@@ -72,6 +79,8 @@ class ResponseViewerPanel(private val project: Project) {
         infoPanel.add(timeLabel)
         infoPanel.add(Box.createHorizontalStrut(20))
         infoPanel.add(sizeLabel)
+        infoPanel.add(Box.createHorizontalGlue())
+        infoPanel.add(readOnlyBadge)
 
         // Response text area
         responseText.isEditable = false
@@ -112,6 +121,10 @@ class ResponseViewerPanel(private val project: Project) {
         timeLabel.text = "Time: ${timeMs}ms"
         sizeLabel.text = "Size: ${responseBody.length} bytes"
 
+        // Show read-only badge if active connection is read-only
+        val isReadOnly = ConnectionService.getInstance().activeProfile?.readOnly == true
+        readOnlyBadge.isVisible = isReadOnly
+
         // Try to pretty-print JSON
         val formatted = try {
             val mapper = com.fasterxml.jackson.databind.ObjectMapper()
@@ -130,6 +143,7 @@ class ResponseViewerPanel(private val project: Project) {
         timeLabel.text = "Time: --"
         sizeLabel.text = "Size: --"
         responseText.text = ""
+        readOnlyBadge.isVisible = false
     }
 
     /** Refresh from LastResponseHolder (call when tool window becomes visible). */

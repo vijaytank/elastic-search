@@ -16,10 +16,10 @@
 - S0-T1 Done: project created, Kotlin + Gradle KTS
 - S0-T2 Done: `intellijIdea("2024.2")`, plugin.xml metadata set
 - S0-T3 Done: dependencies added, `./gradlew build` green
-- S0-T4 Pending: ktlint/detekt, JaCoCo not configured
-- S0-T5 Pending: GitHub Actions workflows not created
+- S0-T4 Done: `detekt` configured with baseline, JaCoCo report generated
+- S0-T5 Done: GitHub Actions CI workflow (`.github/workflows/ci.yml`) — build, test, detekt, verifyPlugin
 - S0-T6 Excluded: Docker/Testcontainers excluded per user request
-- S0-T7 Partial: CHANGELOG.md and README.md created; DECISIONS.md and CONTRIBUTING.md missing
+- S0-T7 Done: CHANGELOG.md, README.md, DECISIONS.md (ADR-001), CONTRIBUTING.md created
 
 ### Sprint 1 — Connections (F01, F02, F13, F30 partial)
 - S1-T1 Done: `ConnectionProfile`, `ConnectionService`, `ConnectionStateSerializer` — profiles persist across IDE restarts; secrets never in XML
@@ -35,7 +35,7 @@
 ### Sprint 2 — Explorer & Info (F03, F04, F05)
 - S2-T1 Done: `ExplorerTreeNode`, `ExplorerNodeType` - tree model: Cluster > Indices > Aliases > Data streams > Templates
 - S2-T2 Done: `ExplorerService` - _cat/indices, _cat/nodes, _cat/aliases, _cat/data_streams, _cluster/health via raw REST
-- S2-T3 Done: `ExplorerCellRenderer` - status color (green/yellow/red) for cluster health and indices
+- S2-T3 Done: `ExplorerCellRenderer` - status color (green/yellow/red) for cluster health and indices; lock badge on cluster root for read-only
 - S2-T4 Done: `IndexDetailsPanel` - Settings, Mappings, Stats tabs with pretty-printed JSON; `ExplorerService.fetchIndexDetails()` fetches `/_settings`, `/_mapping`, `/_stats`
 - S2-T5 Done: Refresh action in tool window toolbar
 - S2-T6 Done: Context menu on tree nodes (Copy Name, Open in Query Editor, Open Documentation)
@@ -47,7 +47,7 @@
 - S3-T3 Done: Gutter run icon + Ctrl+Enter shortcut + toolbar action
 - S3-T4 Done: Connection selector in editor header, persisted per file
 - S3-T5 Done: `RequestExecutor` with cancel + timeout; single choke point for all outbound HTTP
-- S3-T6 Done: Response viewer — JSON pretty, tree, raw, headers, status/time/size
+- S3-T6 Done: Response viewer — JSON pretty, tree, raw, headers, status/time/size; READ-ONLY badge for read-only connections
 - S3-T7 Done: Static completion for DSL keywords, endpoints, methods
 - S3-T8 Done: Error annotation for invalid JSON (`EsJsonValidationInspection`)
 - S3-T9 Done: Friendly errors/notifications (401/403/404/429/5xx/timeout); `EsErrorKind`
@@ -57,7 +57,7 @@
 - S4-T1 Done: `DocumentTablePanel` — paging, sort, query_string filter, page size
 - S4-T2 Done: Sort + query_string filter in `DocumentService.searchDocuments`
 - S4-T3 Done: `search_after`/PIT paging beyond 10k in `DocumentService`
-- S4-T4 Done: `DocumentEditorPanel` — view/edit JSON with validation, optimistic concurrency (`if_seq_no`/`if_primary_term`)
+- S4-T4 Done: `DocumentEditorPanel` — view/edit JSON with validation, optimistic concurrency (`if_seq_no`/`if_primary_term`); READ-ONLY badge
 - S4-T5 Done: Create/delete document with confirm dialogs
 - S4-T6 Done: `QueryHistoryService` + `QueryHistoryPanel`; bounded history (500/connection), search, rerun, clear; secret redaction; `RequestExecutor` records all operations
 - S4-T7 Done: `exportToJson()` / `exportToCsv()` in `DocumentService`
@@ -67,7 +67,7 @@
 - RO-T2 Done: Read-only checkbox in `ConnectionDialog`; PROD defaults checked; confirmation when turning off
 - RO-T3 Done: `RequestGuard` full allowlist per §17; path normalization (query strip, URL-decode, collapse `//`, lowercase method); fail-closed; 85 unit test cases
 - RO-T4 Done: `RunRequestAction` checks guard before execution; `RequestExecutor` blocks before network I/O; notification on blocked request
-- RO-T5 Partial: `READ-ONLY` badge in `DocumentEditorPanel` header; tree/viewer lock badges pending
+- RO-T5 Done: Lock badges — cluster root in Explorer tree, `READ-ONLY` badge in DocumentEditorPanel, ResponseViewerPanel
 - RO-T6 Done: `DocumentEditorPanel` disables save/delete buttons and makes JSON read-only when `readOnly=true`
 - RO-T7 Done: `HistoryEntry.blocked` field; `RequestExecutor` records blocked entries; `QueryHistoryPanel` rerun checks guard
 - RO-T8 Pending: Regression suite R16–R18 (requires Docker/Testcontainers — excluded per user request)

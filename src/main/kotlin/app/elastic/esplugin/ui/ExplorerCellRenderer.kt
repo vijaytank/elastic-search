@@ -1,5 +1,6 @@
 package app.elastic.esplugin.ui
 
+import app.elastic.esplugin.core.ConnectionService
 import javax.swing.*
 import javax.swing.tree.DefaultTreeCellRenderer
 import java.awt.*
@@ -25,6 +26,11 @@ class ExplorerCellRenderer : DefaultTreeCellRenderer() {
         if (value is ExplorerTreeNode) {
             val node = value
             val label = component as JLabel
+
+            // Check if active connection is read-only and show lock badge on cluster root
+            val isReadOnly = ConnectionService.getInstance().activeProfile?.readOnly == true
+            val lockIcon = if (isReadOnly && node.type == ExplorerNodeType.CLUSTER) " 🔒" else ""
+
             val text = when (node.type) {
                 ExplorerNodeType.CLUSTER -> {
                     val health = node.clusterHealth
@@ -35,7 +41,7 @@ class ExplorerCellRenderer : DefaultTreeCellRenderer() {
                         else -> Color.GRAY
                     }
                     label.foreground = statusColor
-                    "Cluster: ${node.name} (${health?.status ?: "unknown"})"
+                    "Cluster: ${node.name}${lockIcon} (${health?.status ?: "unknown"})"
                 }
                 ExplorerNodeType.INDEX -> {
                     val info = node.indexInfo

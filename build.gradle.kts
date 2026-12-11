@@ -4,6 +4,7 @@ plugins {
     id("org.jetbrains.kotlin.jvm")
     id("org.jetbrains.changelog")
     id("org.jetbrains.intellij.platform")
+    id("io.gitlab.arturbosch.detekt") version "1.23.6"
 }
 
 // Read more: https://plugins.jetbrains.com/docs/intellij/tools-intellij-platform-gradle-plugin.html
@@ -28,4 +29,25 @@ dependencies {
 
 tasks.named<Test>("test") {
     useJUnitPlatform()
+}
+
+// detekt configuration
+detekt {
+    toolVersion = "1.23.6"
+    config = files("config/detekt/detekt.yml")
+    buildUponDefaultConfig = true
+    baseline = file("config/detekt/baseline.xml")
+}
+
+tasks.withType<io.gitlab.arturbosch.detekt.Detekt> {
+    reports {
+        html.required.set(true)
+        xml.required.set(true)
+        txt.required.set(false)
+    }
+}
+
+// Check task includes detekt
+tasks.named("check") {
+    dependsOn("detekt")
 }
