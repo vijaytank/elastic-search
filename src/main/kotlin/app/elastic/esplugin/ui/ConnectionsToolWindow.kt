@@ -3,50 +3,65 @@ package app.elastic.esplugin.ui
 import app.elastic.esplugin.core.ClientFactory
 import app.elastic.esplugin.core.ConnectionProfile
 import app.elastic.esplugin.core.ConnectionService
+import app.elastic.esplugin.core.EnvironmentTag
 import app.elastic.esplugin.core.EsErrorKind
-import app.elastic.esplugin.core.IndexDetails
-import app.elastic.esplugin.core.IndexInfo
-import app.elastic.esplugin.ui.ExplorerNodeType
+import app.elastic.esplugin.editor.EsFileType
 import app.elastic.esplugin.service.ClusterData
 import app.elastic.esplugin.service.ExplorerService
+import app.elastic.esplugin.service.IndexOperationsService
+import app.elastic.esplugin.settings.ConnectionSettings
+import com.intellij.ide.BrowserUtil
 import com.intellij.notification.Notification
 import com.intellij.notification.NotificationType
 import com.intellij.notification.Notifications
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.Task
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.wm.ToolWindow
 import com.intellij.openapi.wm.ToolWindowFactory
-import com.intellij.ui.content.Content
+import com.intellij.openapi.wm.ToolWindowManager
+import com.intellij.testFramework.LightVirtualFile
+import com.intellij.ui.JBColor
+import com.intellij.ui.JBSplitter
+import com.intellij.ui.components.JBCheckBox
+import com.intellij.ui.components.JBScrollPane
+import com.intellij.ui.components.JBTextField
 import com.intellij.ui.content.ContentFactory
-import com.intellij.ui.components.JBList
+import com.intellij.ui.treeStructure.Tree
 import com.intellij.util.ui.JBUI
-import javax.swing.*
-import javax.swing.event.ListSelectionEvent
-import javax.swing.event.TreeSelectionEvent
-import javax.swing.event.TreeSelectionListener
-import javax.swing.tree.DefaultTreeModel
-import javax.swing.tree.TreePath
 import java.awt.BorderLayout
 import java.awt.Color
 import java.awt.Component
 import java.awt.Dimension
+import java.awt.FlowLayout
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
+import java.awt.event.KeyAdapter
+import java.awt.event.KeyEvent
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
+import javax.swing.DefaultListCellRenderer
+import javax.swing.JButton
+import javax.swing.JComboBox
+import javax.swing.JLabel
+import javax.swing.JList
+import javax.swing.JMenuItem
+import javax.swing.JPanel
+import javax.swing.JPopupMenu
+import javax.swing.tree.DefaultTreeModel
 
 /**
- * Tool window showing the list of Elasticsearch connections and an explorer tree
- * for the selected connection.
- *
- * Allows adding, editing, and deleting connections.
- * The explorer tree shows Cluster > Indices > Aliases > Data streams > Templates.
+ * Tool window showing Elasticsearch connections, cluster explorer tree, and index details.
  */
+@Suppress("MagicNumber", "TooManyFunctions", "LabeledExpression", "LongMethod")
 class ConnectionsToolWindowFactory : ToolWindowFactory {
 
     private lateinit var connectionCombo: JComboBox<ConnectionProfile>
-    private lateinit var explorerTree: JTree
+    private lateinit var explorerTree: Tree
     private lateinit var treeModel: DefaultTreeModel
     private lateinit var clusterRoot: ExplorerTreeNode
     private lateinit var indicesGroup: ExplorerTreeNode
@@ -55,49 +70,141 @@ class ConnectionsToolWindowFactory : ToolWindowFactory {
     private lateinit var templatesGroup: ExplorerTreeNode
     private lateinit var healthLabel: JLabel
     private lateinit var indexDetailsPanel: IndexDetailsPanel
+    private lateinit var filterField: JBTextField
+    private lateinit var hideSystemCheck: JBCheckBox
+    private lateinit var editButton: JButton
+    private lateinit var deleteButton: JButton
+    private lateinit var testButton: JButton
+    private lateinit var refreshButton: JButton
+    private lateinit var createIndexButton: JButton
+
     private var currentProfile: ConnectionProfile? = null
+    private var lastClusterData: ClusterData? = null
+    private var isRefreshingCombo = false
+
+    private val greenColor = JBColor(Color(0, 140, 0), Color(98, 190, 98))
+    private val yellowColor = JBColor(Color(180, 130, 0), Color(220, 180, 60))
+    private val redColor = JBColor(Color(180, 0, 0), Color(230, 100, 100))
 
     override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
-        val panel = JPanel(BorderLayout())
-        panel.border = JBUI.Borders.empty(5)
+        val panel = JPanel(BorderLayout(0, 4))
+        panel.border = JBUI.Borders.empty(6)
 
-        // Top panel: connection selector + buttons
-        val topPanel = JPanel()
-        topPanel.border = JBUI.Borders.empty(5)
+        panel.add(buildHeaderPanel(project), BorderLayout.NORTH)
+        panel.add(buildCenterSplitter(project), BorderLayout.CENTER)
+        panel.add(buildHealthPanel(), BorderLayout.SOUTH)
 
-        val selectLabel = JLabel("Connection:")
-        connectionCombo = JComboBox<ConnectionProfile>()
-        connectionCombo.preferredSize = Dimension(250, 25)
+        wireConnectionActions(project)
+        refreshCombo(selectInitial = true)
 
+        val content = ContentFactory.getInstance().createContent(panel, "Connections", false)
+        toolWindow.contentManager.addContent(content)
+    }
+
+    private fun buildHeaderPanel(project: Project): JPanel {
+        val headerPanel = JPanel(BorderLayout(0, 4))
+        headerPanel.add(buildConnectionRow(project), BorderLayout.NORTH)
+        headerPanel.add(buildActionsRow(project), BorderLayout.SOUTH)
+        return headerPanel
+    }
+
+    private fun buildConnectionRow(project: Project): JPanel {
+        val row1 = JPanel(BorderLayout(6, 0))
+        connectionCombo = JComboBox<ConnectionProfile>().apply {
+            renderer = ConnectionCellRenderer()
+            minimumSize = Dimension(120, 28)
+        }
+        val crudPanel = JPanel(FlowLayout(FlowLayout.RIGHT, 4, 0))
         val addButton = JButton("Add")
-        val editButton = JButton("Edit")
-        val deleteButton = JButton("Delete")
-        val testButton = JButton("Test")
-        val refreshButton = JButton("Refresh")
+        editButton = JButton("Edit")
+        deleteButton = JButton("Delete")
+        crudPanel.add(addButton)
+        crudPanel.add(editButton)
+        crudPanel.add(deleteButton)
 
-        topPanel.add(selectLabel)
-        topPanel.add(connectionCombo)
-        topPanel.add(addButton)
-        topPanel.add(editButton)
-        topPanel.add(deleteButton)
-        topPanel.add(testButton)
-        topPanel.add(refreshButton)
+        row1.add(JLabel("Connection:"), BorderLayout.WEST)
+        row1.add(connectionCombo, BorderLayout.CENTER)
+        row1.add(crudPanel, BorderLayout.EAST)
 
-        panel.add(topPanel, BorderLayout.NORTH)
+        addButton.addActionListener {
+            if (ConnectionDialog(project).showAndGet()) {
+                refreshCombo(selectInitial = true)
+            }
+        }
+        editButton.addActionListener {
+            val selected = connectionCombo.selectedItem as? ConnectionProfile ?: return@addActionListener
+            if (ConnectionDialog(project, selected).showAndGet()) {
+                refreshCombo(selectInitial = false)
+                loadSelectedProfile(project)
+            }
+        }
+        deleteButton.addActionListener {
+            val selected = connectionCombo.selectedItem as? ConnectionProfile ?: return@addActionListener
+            val confirm = Messages.showYesNoDialog(
+                project,
+                "Delete connection '${selected.name}'?",
+                "Confirm Delete",
+                Messages.getQuestionIcon()
+            )
+            if (confirm == Messages.YES) {
+                ConnectionService.getInstance().removeProfile(selected.id)
+                refreshCombo(selectInitial = true)
+            }
+        }
+        return row1
+    }
 
-        // Center panel: explorer tree + index details (split pane)
-        val centerSplit = JSplitPane(JSplitPane.HORIZONTAL_SPLIT)
-        centerSplit.border = JBUI.Borders.empty(5)
-        centerSplit.resizeWeight = 0.4
+    private fun buildActionsRow(project: Project): JPanel {
+        val row2 = JPanel(BorderLayout(6, 0))
+        val actionsPanel = JPanel(FlowLayout(FlowLayout.LEFT, 4, 0))
+        testButton = JButton("Test")
+        refreshButton = JButton("Refresh")
+        createIndexButton = JButton("New Index")
+        actionsPanel.add(testButton)
+        actionsPanel.add(refreshButton)
+        actionsPanel.add(createIndexButton)
 
-        val treePanel = JPanel(BorderLayout())
-        treePanel.border = JBUI.Borders.empty(0)
+        testButton.addActionListener {
+            (connectionCombo.selectedItem as? ConnectionProfile)?.let { testConnection(project, it) }
+        }
+        refreshButton.addActionListener {
+            (connectionCombo.selectedItem as? ConnectionProfile)?.let { loadClusterData(project, it) }
+        }
+        createIndexButton.addActionListener {
+            val profile = connectionCombo.selectedItem as? ConnectionProfile ?: return@addActionListener
+            if (profile.readOnly) {
+                notify(project, "Blocked", "Connection '${profile.name}' is read-only.", NotificationType.WARNING)
+                return@addActionListener
+            }
+            CreateIndexDialog(project, profile) {
+                loadClusterData(project, profile)
+            }.show()
+        }
 
-        val treeLabel = JLabel("Explorer")
-        treeLabel.font = treeLabel.font.deriveFont(14f)
-        treePanel.add(treeLabel, BorderLayout.NORTH)
+        filterField = JBTextField().apply {
+            emptyText.text = "Filter indices..."
+            addKeyListener(object : KeyAdapter() {
+                override fun keyReleased(e: KeyEvent) {
+                    lastClusterData?.let { updateTree(it) }
+                }
+            })
+        }
 
-        // Initialize tree structure
+        hideSystemCheck = JBCheckBox("Hide system", ConnectionSettings.getInstance().hideSystemIndices).apply {
+            toolTipText = "Hide indices starting with '.'"
+            addActionListener {
+                ConnectionSettings.getInstance().hideSystemIndices = isSelected
+                lastClusterData?.let { updateTree(it) }
+            }
+        }
+
+        row2.add(actionsPanel, BorderLayout.WEST)
+        row2.add(filterField, BorderLayout.CENTER)
+        row2.add(hideSystemCheck, BorderLayout.EAST)
+        return row2
+    }
+
+    private fun buildCenterSplitter(project: Project): JBSplitter {
         clusterRoot = ExplorerTreeNode.createClusterRoot("Select a connection", null)
         indicesGroup = ExplorerTreeNode.createIndicesGroup()
         aliasesGroup = ExplorerTreeNode.createAliasesGroup()
@@ -110,283 +217,396 @@ class ConnectionsToolWindowFactory : ToolWindowFactory {
         clusterRoot.add(templatesGroup)
 
         treeModel = DefaultTreeModel(clusterRoot)
-        explorerTree = JTree(treeModel)
-        explorerTree.cellRenderer = ExplorerCellRenderer()
-        explorerTree.showsRootHandles = true
+        explorerTree = Tree(treeModel).apply {
+            cellRenderer = ExplorerCellRenderer()
+            showsRootHandles = true
+            emptyText.text = "Select a connection to explore cluster"
+        }
 
-        // Tree selection listener
-        explorerTree.addTreeSelectionListener { event: TreeSelectionEvent ->
-            val path = event.path
-            val lastComponent = path.lastPathComponent
-            if (lastComponent is ExplorerTreeNode) {
-                when (lastComponent.type) {
-                    ExplorerNodeType.INDEX -> {
-                        val info = lastComponent.indexInfo
-                        if (info != null && currentProfile != null) {
-                            loadIndexDetails(project, currentProfile!!, info.index)
-                        }
-                    }
-                    else -> indexDetailsPanel.clear()
+        explorerTree.addTreeSelectionListener { event ->
+            val node = event.path.lastPathComponent as? ExplorerTreeNode ?: return@addTreeSelectionListener
+            if (node.type == ExplorerNodeType.INDEX) {
+                val info = node.indexInfo
+                val profile = currentProfile
+                if (info != null && profile != null) {
+                    loadIndexDetails(project, profile, info.index)
                 }
+            } else {
+                indexDetailsPanel.clear()
             }
         }
 
-        // Context menu for tree
+        installContextMenu(project)
+
+        val treePanel = JPanel(BorderLayout(0, 4)).apply {
+            val label = JLabel("Explorer").apply { font = font.deriveFont(13f) }
+            add(label, BorderLayout.NORTH)
+            add(JBScrollPane(explorerTree), BorderLayout.CENTER)
+            minimumSize = Dimension(150, 120)
+        }
+
+        indexDetailsPanel = IndexDetailsPanel()
+        val detailsPanel = JPanel(BorderLayout(0, 4)).apply {
+            val label = JLabel("Index Details").apply { font = font.deriveFont(13f) }
+            add(label, BorderLayout.NORTH)
+            add(indexDetailsPanel, BorderLayout.CENTER)
+            minimumSize = Dimension(150, 120)
+        }
+
+        return JBSplitter(false, 0.42f).apply {
+            setAndLoadSplitterProportionKey("ElasticConnections.Splitter")
+            firstComponent = treePanel
+            secondComponent = detailsPanel
+        }
+    }
+
+    private fun installContextMenu(project: Project) {
         val popupMenu = JPopupMenu()
-        val copyItem = JMenuItem("Copy Name")
+        val browseDocsItem = JMenuItem("Browse Documents")
         val openQueryItem = JMenuItem("Open in Query Editor")
-        val openDocsItem = JMenuItem("Open Documentation")
-        popupMenu.add(copyItem)
+        val copyItem = JMenuItem("Copy Name")
+        val refreshIdxItem = JMenuItem("Refresh Index")
+        val flushIdxItem = JMenuItem("Flush Index")
+        val clearCacheItem = JMenuItem("Clear Index Cache")
+        val openIdxItem = JMenuItem("Open Index")
+        val closeIdxItem = JMenuItem("Close Index")
+        val deleteIdxItem = JMenuItem("Delete Index")
+        val openDocsItem = JMenuItem("Open Elasticsearch Docs")
+
+        popupMenu.add(browseDocsItem)
         popupMenu.add(openQueryItem)
+        popupMenu.add(copyItem)
+        popupMenu.addSeparator()
+        popupMenu.add(refreshIdxItem)
+        popupMenu.add(flushIdxItem)
+        popupMenu.add(clearCacheItem)
+        popupMenu.add(openIdxItem)
+        popupMenu.add(closeIdxItem)
+        popupMenu.add(deleteIdxItem)
+        popupMenu.addSeparator()
         popupMenu.add(openDocsItem)
 
         explorerTree.addMouseListener(object : MouseAdapter() {
-            override fun mousePressed(e: MouseEvent) {
-                if (e.isPopupTrigger) {
-                    val row = explorerTree.getClosestRowForLocation(e.x, e.y)
-                    if (row >= 0) {
-                        explorerTree.selectionPath = explorerTree.getPathForRow(row)
-                        popupMenu.show(explorerTree, e.x, e.y)
+            override fun mousePressed(e: MouseEvent) = maybeShowPopup(e)
+            override fun mouseReleased(e: MouseEvent) = maybeShowPopup(e)
+            override fun mouseClicked(e: MouseEvent) {
+                if (e.clickCount == 2) {
+                    val node = explorerTree.lastSelectedPathComponent as? ExplorerTreeNode ?: return
+                    if (node.type == ExplorerNodeType.INDEX) {
+                        openIndexInDocuments(project, node.name)
                     }
                 }
             }
 
-            override fun mouseReleased(e: MouseEvent) {
-                if (e.isPopupTrigger) {
-                    val row = explorerTree.getClosestRowForLocation(e.x, e.y)
-                    if (row >= 0) {
-                        explorerTree.selectionPath = explorerTree.getPathForRow(row)
-                        popupMenu.show(explorerTree, e.x, e.y)
+            private fun maybeShowPopup(e: MouseEvent) {
+                if (!e.isPopupTrigger) return
+                val row = explorerTree.getClosestRowForLocation(e.x, e.y)
+                if (row < 0) return
+                explorerTree.selectionPath = explorerTree.getPathForRow(row)
+                val node = explorerTree.lastSelectedPathComponent as? ExplorerTreeNode ?: return
+                val isIndex = node.type == ExplorerNodeType.INDEX
+                val isBrowsable = isIndex || node.type == ExplorerNodeType.ALIAS ||
+                    node.type == ExplorerNodeType.DATA_STREAM
+                val isWritable = currentProfile?.readOnly != true
+
+                browseDocsItem.isVisible = isBrowsable
+                openQueryItem.isVisible = isBrowsable
+                listOf(refreshIdxItem, flushIdxItem, clearCacheItem, openIdxItem, closeIdxItem, deleteIdxItem)
+                    .forEach {
+                        it.isVisible = isIndex && isWritable
+                    }
+                popupMenu.show(explorerTree, e.x, e.y)
+            }
+        })
+
+        browseDocsItem.addActionListener {
+            val node = selectedNode() ?: return@addActionListener
+            openIndexInDocuments(project, node.name)
+        }
+        openQueryItem.addActionListener {
+            val node = selectedNode() ?: return@addActionListener
+            openIndexInQueryEditor(project, node.name)
+        }
+        copyItem.addActionListener {
+            val node = selectedNode() ?: return@addActionListener
+            Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(node.name), null)
+        }
+        refreshIdxItem.addActionListener {
+            runIndexOp(project, "Refresh", false) { svc, p, idx, ind -> svc.refreshIndex(p, idx, ind) }
+        }
+        flushIdxItem.addActionListener {
+            runIndexOp(project, "Flush", false) { svc, p, idx, ind -> svc.flushIndex(p, idx, ind) }
+        }
+        clearCacheItem.addActionListener {
+            runIndexOp(project, "Clear Cache", false) { svc, p, idx, ind -> svc.clearCache(p, idx, ind) }
+        }
+        openIdxItem.addActionListener {
+            runIndexOp(project, "Open Index", false) { svc, p, idx, ind -> svc.openIndex(p, idx, ind) }
+        }
+        closeIdxItem.addActionListener {
+            runIndexOp(project, "Close Index", true) { svc, p, idx, ind -> svc.closeIndex(p, idx, ind) }
+        }
+        deleteIdxItem.addActionListener {
+            runIndexOp(project, "Delete Index", true) { svc, p, idx, ind -> svc.deleteIndex(p, idx, ind) }
+        }
+        openDocsItem.addActionListener {
+            BrowserUtil.browse("https://www.elastic.co/guide/en/elasticsearch/reference/current/index.html")
+        }
+    }
+
+    private fun selectedNode(): ExplorerTreeNode? =
+        explorerTree.selectionPath?.lastPathComponent as? ExplorerTreeNode
+
+    private fun openIndexInDocuments(project: Project, indexName: String) {
+        val tw = ToolWindowManager.getInstance(project).getToolWindow("Elasticsearch.Documents")
+        tw?.show {
+            val content = tw.contentManager.getContent(0)
+            val tablePanel = content?.component?.getClientProperty("DocumentTablePanel") as? DocumentTablePanel
+            tablePanel?.setIndex(indexName)
+        }
+    }
+
+    private fun openIndexInQueryEditor(project: Project, indexName: String) {
+        val content = "GET /$indexName/_search\n{\n  \"query\": {\n    \"match_all\": {}\n  },\n  \"size\": 25\n}\n"
+        val file = LightVirtualFile("$indexName.es", EsFileType.INSTANCE, content)
+        FileEditorManager.getInstance(project).openFile(file, true)
+    }
+
+    @Suppress("MaxLineLength")
+    private fun runIndexOp(
+        project: Project,
+        opName: String,
+        confirm: Boolean,
+        action: (
+            IndexOperationsService,
+            ConnectionProfile,
+            String,
+            ProgressIndicator
+        ) -> app.elastic.esplugin.core.RequestResult
+    ) {
+        val node = selectedNode() ?: return
+        val profile = currentProfile ?: return
+        val indexName = node.name
+        if (confirm) {
+            val ans = Messages.showYesNoDialog(
+                project,
+                "$opName '$indexName' on cluster '${profile.name}'?",
+                "Confirm $opName",
+                Messages.getWarningIcon()
+            )
+            if (ans != Messages.YES) return
+        }
+        ProgressManager.getInstance().run(object : Task.Backgroundable(project, "$opName '$indexName'", true) {
+            override fun run(indicator: ProgressIndicator) {
+                val res = action(IndexOperationsService(), profile, indexName, indicator)
+                ApplicationManager.getApplication().invokeLater {
+                    if (res.isSuccess) {
+                        notify(
+                            project,
+                            "$opName Complete",
+                            "$opName succeeded on '$indexName'.",
+                            NotificationType.INFORMATION
+                        )
+                        loadClusterData(project, profile)
+                    } else {
+                        notify(project, "$opName Failed", res.error ?: "HTTP ${res.statusCode}", NotificationType.ERROR)
                     }
                 }
             }
         })
+    }
 
-        copyItem.addActionListener {
-            val path = explorerTree.selectionPath
-            val lastComponent = path?.lastPathComponent
-            if (lastComponent is ExplorerTreeNode) {
-                val selection = javax.swing.ToolTipManager.sharedInstance()
-                val clip = java.awt.Toolkit.getDefaultToolkit().systemClipboard
-                clip.setContents(java.awt.datatransfer.StringSelection(lastComponent.name), null)
-            }
-        }
-
-        openQueryItem.addActionListener {
-            val path = explorerTree.selectionPath
-            val lastComponent = path?.lastPathComponent
-            if (lastComponent is ExplorerTreeNode && lastComponent.type == ExplorerNodeType.INDEX) {
-                val notification = Notification(
-                    "Elasticsearch.Connection",
-                    "Open in Query Editor",
-                    "Opening query editor for index '${lastComponent.name}' (feature coming in Sprint 3)",
-                    NotificationType.INFORMATION
-                )
-                Notifications.Bus.notify(notification, project)
-            }
-        }
-
-        openDocsItem.addActionListener {
-            val notification = Notification(
-                "Elasticsearch.Connection",
-                "Open Documentation",
-                "Opening Elasticsearch documentation (feature coming in Sprint 2)",
-                NotificationType.INFORMATION
-            )
-            Notifications.Bus.notify(notification, project)
-        }
-
-        val treeScroll = JScrollPane(explorerTree)
-        treeScroll.preferredSize = Dimension(300, 400)
-        treePanel.add(treeScroll, BorderLayout.CENTER)
-
-        // Index details panel
-        indexDetailsPanel = IndexDetailsPanel()
-        val detailsPanel = JPanel(BorderLayout())
-        detailsPanel.border = JBUI.Borders.empty(0)
-        val detailsLabel = JLabel("Index Details")
-        detailsLabel.font = detailsLabel.font.deriveFont(14f)
-        detailsPanel.add(detailsLabel, BorderLayout.NORTH)
-        detailsPanel.add(indexDetailsPanel, BorderLayout.CENTER)
-
-        centerSplit.leftComponent = treePanel
-        centerSplit.rightComponent = detailsPanel
-
-        panel.add(centerSplit, BorderLayout.CENTER)
-
-        // Bottom panel: cluster health info
+    private fun buildHealthPanel(): JPanel {
         val healthPanel = JPanel(BorderLayout())
-        healthPanel.border = JBUI.Borders.empty(5)
-
+        healthPanel.border = JBUI.Borders.empty(4, 2, 2, 2)
         healthLabel = JLabel("Cluster health: --")
         healthLabel.font = healthLabel.font.deriveFont(12f)
         healthPanel.add(healthLabel, BorderLayout.WEST)
+        return healthPanel
+    }
 
-        panel.add(healthPanel, BorderLayout.SOUTH)
-
-        // Initialize connection list (combo)
-        refreshCombo()
-
-        // Connection combo selection
+    private fun wireConnectionActions(project: Project) {
         connectionCombo.addActionListener {
+            if (!isRefreshingCombo) {
+                loadSelectedProfile(project)
+            }
+        }
+        updateActionButtons(false)
+    }
+
+    private fun loadSelectedProfile(project: Project) {
+        val selected = connectionCombo.selectedItem as? ConnectionProfile
+        currentProfile = selected
+        ConnectionService.getInstance().setActiveProfile(selected?.id)
+        updateActionButtons(selected != null)
+        if (selected != null) {
+            loadClusterData(project, selected)
+        } else {
+            resetExplorerEmpty()
+        }
+    }
+
+    private fun updateActionButtons(hasSelection: Boolean) {
+        editButton.isEnabled = hasSelection
+        deleteButton.isEnabled = hasSelection
+        testButton.isEnabled = hasSelection
+        refreshButton.isEnabled = hasSelection
+        createIndexButton.isEnabled = hasSelection && currentProfile?.readOnly != true
+    }
+
+    private fun refreshCombo(selectInitial: Boolean) {
+        isRefreshingCombo = true
+        try {
+            val previousId = (connectionCombo.selectedItem as? ConnectionProfile)?.id
+                ?: ConnectionService.getInstance().activeProfile?.id
+            connectionCombo.removeAllItems()
+            val profiles = ConnectionService.getInstance().profiles
+            profiles.forEach { connectionCombo.addItem(it) }
+
+            if (profiles.isNotEmpty()) {
+                val matchIdx = profiles.indexOfFirst { it.id == previousId }
+                connectionCombo.selectedIndex = if (matchIdx >= 0) matchIdx else 0
+            }
+        } finally {
+            isRefreshingCombo = false
+        }
+
+        if (selectInitial) {
             val selected = connectionCombo.selectedItem as? ConnectionProfile
             currentProfile = selected
-            ConnectionService.getInstance().setActiveProfile(selected?.id)
+            updateActionButtons(selected != null)
             if (selected != null) {
-                loadClusterData(project, selected)
-            }
-        }
-
-        // Button actions
-        addButton.addActionListener {
-            val dialog = ConnectionDialog(project)
-            if (dialog.showAndGet()) {
-                refreshCombo()
-            }
-        }
-
-        editButton.addActionListener {
-            val selected = connectionCombo.selectedItem as? ConnectionProfile
-            if (selected != null) {
-                val dialog = ConnectionDialog(project, selected)
-                if (dialog.showAndGet()) {
-                    refreshCombo()
+                val project = com.intellij.openapi.project.ProjectManager.getInstance().openProjects.firstOrNull()
+                if (project != null) {
+                    ConnectionService.getInstance().setActiveProfile(selected.id)
+                    loadClusterData(project, selected)
                 }
-            }
-        }
-
-        deleteButton.addActionListener {
-            val selected = connectionCombo.selectedItem as? ConnectionProfile
-            if (selected != null) {
-                val confirm = JOptionPane.showConfirmDialog(
-                    panel,
-                    "Delete connection '${selected.name}'?",
-                    "Confirm Delete",
-                    JOptionPane.YES_NO_OPTION
-                )
-                if (confirm == JOptionPane.YES_OPTION) {
-                    ConnectionService.getInstance().removeProfile(selected.id)
-                    refreshCombo()
-                }
-            }
-        }
-
-        testButton.addActionListener {
-            val selected = connectionCombo.selectedItem as? ConnectionProfile
-            if (selected != null) {
-                testConnection(project, selected)
-            }
-        }
-
-        refreshButton.addActionListener {
-            val selected = connectionCombo.selectedItem as? ConnectionProfile
-            if (selected != null) {
-                loadClusterData(project, selected)
-            }
-        }
-
-        // Enable/disable buttons based on selection
-        connectionCombo.addActionListener {
-            val hasSelection = connectionCombo.selectedItem != null
-            editButton.isEnabled = hasSelection
-            deleteButton.isEnabled = hasSelection
-            testButton.isEnabled = hasSelection
-            refreshButton.isEnabled = hasSelection
-        }
-        editButton.isEnabled = false
-        deleteButton.isEnabled = false
-        testButton.isEnabled = false
-        refreshButton.isEnabled = false
-
-        val content = ContentFactory.SERVICE.getInstance().createContent(panel, "Connections", false)
-        toolWindow.contentManager.addContent(content)
-    }
-
-    private fun refreshCombo() {
-        val selected = connectionCombo.selectedItem as? ConnectionProfile
-        connectionCombo.removeAllItems()
-        ConnectionService.getInstance().profiles.forEach { connectionCombo.addItem(it) }
-        if (selected != null) {
-            for (i in 0 until connectionCombo.itemCount) {
-                if (connectionCombo.getItemAt(i).id == selected.id) {
-                    connectionCombo.selectedIndex = i
-                    break
-                }
+            } else {
+                resetExplorerEmpty()
             }
         }
     }
 
-    private fun loadClusterData(project: Project, profile: ConnectionProfile) {
-        // Reset tree
+    private fun resetExplorerEmpty() {
+        lastClusterData = null
+        clusterRoot = ExplorerTreeNode.createClusterRoot("Select a connection", null)
         indicesGroup.removeAllChildren()
         aliasesGroup.removeAllChildren()
         dataStreamsGroup.removeAllChildren()
         templatesGroup.removeAllChildren()
+        clusterRoot.add(indicesGroup)
+        clusterRoot.add(aliasesGroup)
+        clusterRoot.add(dataStreamsGroup)
+        clusterRoot.add(templatesGroup)
+        treeModel.setRoot(clusterRoot)
+        treeModel.reload()
+        indexDetailsPanel.clear()
+        healthLabel.text = "Cluster health: --"
+        healthLabel.foreground = JBColor.GRAY
+    }
+
+    private fun loadClusterData(project: Project, profile: ConnectionProfile) {
+        indicesGroup.removeAllChildren()
+        aliasesGroup.removeAllChildren()
+        dataStreamsGroup.removeAllChildren()
+        templatesGroup.removeAllChildren()
+        clusterRoot = ExplorerTreeNode.createClusterRoot("${profile.name} (loading...)", null)
+        clusterRoot.add(indicesGroup)
+        clusterRoot.add(aliasesGroup)
+        clusterRoot.add(dataStreamsGroup)
+        clusterRoot.add(templatesGroup)
+        treeModel.setRoot(clusterRoot)
         treeModel.reload()
 
         healthLabel.text = "Cluster health: loading..."
+        healthLabel.foreground = JBColor.GRAY
 
-        ExplorerService().loadClusterData(project, profile,
+        ExplorerService.getInstance().loadClusterData(
+            project,
+            profile,
             onSuccess = { data ->
+                lastClusterData = data
+                val clusterName = data.health?.clusterName ?: profile.name
+                clusterRoot = ExplorerTreeNode.createClusterRoot(clusterName, data.health)
+                clusterRoot.add(indicesGroup)
+                clusterRoot.add(aliasesGroup)
+                clusterRoot.add(dataStreamsGroup)
+                clusterRoot.add(templatesGroup)
+                treeModel.setRoot(clusterRoot)
                 updateTree(data)
-                healthLabel.text = "Cluster health: ${data.health?.status?.uppercase() ?: "unknown"} " +
-                    "(${data.health?.numberOfNodes ?: 0} nodes, ${data.health?.activeShards ?: 0} shards)"
-                healthLabel.foreground = when (data.health?.status?.lowercase()) {
-                    "green" -> Color(0, 150, 0)
-                    "yellow" -> Color(180, 150, 0)
-                    "red" -> Color(180, 0, 0)
-                    else -> Color.GRAY
-                }
+                updateHealthLabel(data)
+                // Notify listeners that cluster data is available (e.g. Documents index dropdown)
+                ConnectionService.getInstance().setActiveProfile(profile.id)
             },
             onError = { ex ->
-                healthLabel.text = "Cluster health: error loading"
-                healthLabel.foreground = Color.RED
-                JOptionPane.showMessageDialog(
-                    null,
-                    "Failed to load cluster data: ${ex.message}",
-                    "Error",
-                    JOptionPane.ERROR_MESSAGE
+                healthLabel.text = "Cluster health: connection error"
+                healthLabel.foreground = redColor
+                val kind = EsErrorKind.fromException(ex as? Exception ?: Exception(ex))
+                notify(
+                    project,
+                    "Failed to load cluster '${profile.name}'",
+                    "${kind.message}: ${ex.message}",
+                    kind.notificationType
                 )
             }
         )
     }
 
+    private fun updateHealthLabel(data: ClusterData) {
+        val status = data.health?.status?.uppercase() ?: "UNKNOWN"
+        val nodes = data.health?.numberOfNodes ?: 0
+        val shards = data.health?.activeShards ?: 0
+        healthLabel.text = "Cluster health: $status ($nodes nodes, $shards shards, ${data.indices.size} indices)"
+        healthLabel.foreground = when (data.health?.status?.lowercase()) {
+            "green" -> greenColor
+            "yellow" -> yellowColor
+            "red" -> redColor
+            else -> JBColor.GRAY
+        }
+    }
+
     private fun updateTree(data: ClusterData) {
-        // Add indices
-        data.indices.forEach { info ->
-            indicesGroup.add(ExplorerTreeNode.createIndexNode(info))
-        }
+        indicesGroup.removeAllChildren()
+        aliasesGroup.removeAllChildren()
+        dataStreamsGroup.removeAllChildren()
+        templatesGroup.removeAllChildren()
 
-        // Add aliases
-        data.aliases.forEach { info ->
-            aliasesGroup.add(ExplorerTreeNode.createAliasNode(info))
-        }
+        val filter = filterField.text.trim().lowercase()
+        val hideSystem = hideSystemCheck.isSelected
 
-        // Add data streams
-        data.dataStreams.forEach { info ->
-            dataStreamsGroup.add(ExplorerTreeNode.createDataStreamNode(info))
-        }
+        data.indices
+            .filter { !hideSystem || !it.index.startsWith(".") }
+            .filter { filter.isEmpty() || it.index.lowercase().contains(filter) }
+            .forEach { indicesGroup.add(ExplorerTreeNode.createIndexNode(it)) }
 
-        // Templates group - placeholder for now
-        val templatesGroupNode = ExplorerTreeNode.createTemplatesGroup()
-        templatesGroup.add(templatesGroupNode)
+        data.aliases
+            .filter { !hideSystem || !it.alias.startsWith(".") }
+            .filter { filter.isEmpty() || it.alias.lowercase().contains(filter) }
+            .forEach { aliasesGroup.add(ExplorerTreeNode.createAliasNode(it)) }
+
+        data.dataStreams
+            .filter { !hideSystem || !it.name.startsWith(".") }
+            .filter { filter.isEmpty() || it.name.lowercase().contains(filter) }
+            .forEach { dataStreamsGroup.add(ExplorerTreeNode.createDataStreamNode(it)) }
+
+        data.templates
+            .filter { !hideSystem || !it.name.startsWith(".") }
+            .filter { filter.isEmpty() || it.name.lowercase().contains(filter) }
+            .forEach { templatesGroup.add(ExplorerTreeNode.createTemplateNode(it)) }
 
         treeModel.reload()
         explorerTree.expandRow(0)
+        explorerTree.expandRow(1)
     }
 
     private fun loadIndexDetails(project: Project, profile: ConnectionProfile, indexName: String) {
         ProgressManager.getInstance().run(
-            object : Task.Backgroundable(
-                project,
-                "Loading index details for '$indexName'",
-                true
-            ) {
+            object : Task.Backgroundable(project, "Loading details for '$indexName'", true) {
                 override fun run(indicator: ProgressIndicator) {
                     try {
-                        val restClient = buildRestClient(profile)
+                        val restClient = ClientFactory.createRestClient(profile)
                         try {
-                            val details = ExplorerService().fetchIndexDetails(restClient, indexName)
+                            val details = ExplorerService.getInstance().fetchIndexDetails(restClient, indexName)
                             ApplicationManager.getApplication().invokeLater {
                                 indexDetailsPanel.loadDetails(details)
                             }
@@ -396,13 +616,7 @@ class ConnectionsToolWindowFactory : ToolWindowFactory {
                     } catch (ex: Exception) {
                         ApplicationManager.getApplication().invokeLater {
                             indexDetailsPanel.clear()
-                            val notification = Notification(
-                                "Elasticsearch.Connection",
-                                "Failed to load index details",
-                                "Error: ${ex.message}",
-                                NotificationType.ERROR
-                            )
-                            Notifications.Bus.notify(notification, project)
+                            notify(project, "Failed to load index details", "${ex.message}", NotificationType.ERROR)
                         }
                     }
                 }
@@ -410,87 +624,47 @@ class ConnectionsToolWindowFactory : ToolWindowFactory {
         )
     }
 
-    private fun buildRestClient(profile: ConnectionProfile): org.elasticsearch.client.RestClient {
-        val hosts = profile.urls.map { org.apache.http.HttpHost.create(it) }.toTypedArray()
-        val builder = org.elasticsearch.client.RestClient.builder(*hosts)
-
-        when (profile.authType) {
-            app.elastic.esplugin.core.AuthType.BASIC -> {
-                val credentialsProvider = org.apache.http.impl.client.BasicCredentialsProvider()
-                credentialsProvider.setCredentials(
-                    org.apache.http.auth.AuthScope.ANY,
-                    org.apache.http.auth.UsernamePasswordCredentials(profile.username, profile.password)
-                )
-                builder.setHttpClientConfigCallback { httpClientBuilder ->
-                    httpClientBuilder.setDefaultCredentialsProvider(credentialsProvider)
-                }
-            }
-            app.elastic.esplugin.core.AuthType.API_KEY -> {
-                builder.setDefaultHeaders(
-                    arrayOf(org.apache.http.message.BasicHeader("Authorization", "ApiKey ${profile.apiKey}"))
-                )
-            }
-            app.elastic.esplugin.core.AuthType.BEARER -> {
-                builder.setDefaultHeaders(
-                    arrayOf(org.apache.http.message.BasicHeader("Authorization", "Bearer ${profile.bearerToken}"))
-                )
-            }
-            app.elastic.esplugin.core.AuthType.NONE -> { /* no auth */ }
-        }
-
-        if (profile.tls.skipVerify) {
-            builder.setHttpClientConfigCallback { httpClientBuilder ->
-                val sslContext = org.apache.http.ssl.SSLContexts.custom()
-                    .loadTrustMaterial(null, { _, _ -> true })
-                    .build()
-                httpClientBuilder.setSSLContext(sslContext)
-                httpClientBuilder.setSSLHostnameVerifier { _, _ -> true }
-            }
-        }
-
-        return builder.build()
-    }
-
     private fun testConnection(project: Project, profile: ConnectionProfile) {
         ProgressManager.getInstance().run(
-            object : Task.Backgroundable(
-                project,
-                "Testing connection '${profile.name}'",
-                true
-            ) {
+            object : Task.Backgroundable(project, "Testing connection '${profile.name}'", true) {
                 override fun run(indicator: ProgressIndicator) {
                     try {
                         val info = ClientFactory.identifyCluster(profile)
                         ApplicationManager.getApplication().invokeLater {
-                            val notification = Notification(
-                                "Elasticsearch.Connection",
+                            notify(
+                                project,
                                 "Connection successful",
                                 "Cluster: ${info.clusterName}\nVersion: ${info.version}\nUUID: ${info.clusterUuid}",
                                 NotificationType.INFORMATION
                             )
-                            Notifications.Bus.notify(notification, project)
                         }
                     } catch (ex: Exception) {
                         ApplicationManager.getApplication().invokeLater {
                             val kind = EsErrorKind.fromException(ex)
-                            val notification = Notification(
-                                "Elasticsearch.Connection",
+                            notify(
+                                project,
                                 "Connection failed: ${profile.name}",
                                 "${kind.message}\n${ex.message}",
                                 kind.notificationType
                             )
-                            Notifications.Bus.notify(notification, project)
                         }
                     }
                 }
             }
+        )
+    }
+
+    private fun notify(project: Project, title: String, content: String, type: NotificationType) {
+        Notifications.Bus.notify(
+            Notification("Elasticsearch.Connection", title, content, type),
+            project
         )
     }
 }
 
 /**
  * Custom cell renderer for connection profiles.
- * Shows a lock icon for read-only connections.
+ * Shows environment tag, lock icon for read-only connections, and profile name.
  */
 class ConnectionCellRenderer : DefaultListCellRenderer() {
 
@@ -502,13 +676,17 @@ class ConnectionCellRenderer : DefaultListCellRenderer() {
         cellHasFocus: Boolean
     ): Component {
         val component = super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus)
-        if (value is ConnectionProfile) {
-            val label = component as JLabel
-            val text = if (value.readOnly) "🔒 ${value.name}" else value.name
-            label.text = text
-            label.toolTipText = "${value.name}\nURLs: ${value.urls.joinToString(", ")}\nAuth: ${value.authType}\nEnv: ${value.environmentTag}\nRead-only: ${value.readOnly}"
+        if (value is ConnectionProfile && component is JLabel) {
+            val lock = if (value.readOnly) "🔒 " else ""
+            val env = when (value.environmentTag) {
+                EnvironmentTag.PROD -> "[PROD]"
+                EnvironmentTag.STAGE -> "[STAGE]"
+                EnvironmentTag.DEV -> "[DEV]"
+            }
+            component.text = "$lock${value.name} $env"
+            component.toolTipText =
+                "${value.name} (${value.environmentTag}) | ${value.urls.joinToString(", ")} | Auth: ${value.authType}"
         }
         return component
     }
 }
-

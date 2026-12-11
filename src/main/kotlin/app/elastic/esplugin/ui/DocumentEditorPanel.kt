@@ -3,37 +3,50 @@ package app.elastic.esplugin.ui
 import app.elastic.esplugin.core.ConnectionProfile
 import app.elastic.esplugin.core.DocumentHit
 import app.elastic.esplugin.service.DocumentService
-import com.intellij.openapi.components.service
+import com.fasterxml.jackson.core.type.TypeReference
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.progress.ProgressIndicator
+import com.intellij.openapi.progress.ProgressManager
+import com.intellij.openapi.progress.Task
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
+import com.intellij.ui.JBColor
 import com.intellij.ui.components.JBScrollPane
-import javax.swing.*
-import javax.swing.border.Border
-import java.awt.*
-import java.awt.event.*
+import com.intellij.ui.components.JBTextArea
+import com.intellij.ui.components.JBTextField
+import com.intellij.util.ui.JBUI
+import java.awt.BorderLayout
+import java.awt.Color
+import java.awt.Dimension
+import java.awt.FlowLayout
+import java.awt.Font
+import java.util.UUID
+import javax.swing.Box
+import javax.swing.JButton
+import javax.swing.JLabel
+import javax.swing.JPanel
 
 /**
- * Panel for viewing and editing a single Elasticsearch document JSON.
- *
- * Features:
- * - JSON text area for the document source
- * - Save button with optimistic concurrency (if_seq_no / if_primary_term)
- * - Delete button with confirmation
- * - Read-only mode support (blocks write operations)
+ * Panel for viewing, creating, and editing a single Elasticsearch document JSON.
  */
+@Suppress("MagicNumber")
 class DocumentEditorPanel(
     private val project: Project,
-    private val profile: ConnectionProfile
+    private val profile: ConnectionProfile,
+    private val onDocumentChanged: (() -> Unit)? = null
 ) : JPanel() {
 
-    private val documentService = project.service<DocumentService>()
+    private val documentService: DocumentService
+        get() = DocumentService.getInstance()
+    private val mapper = ObjectMapper()
 
     private var currentHit: DocumentHit? = null
+    private var createModeIndex: String? = null
 
-    // UI components
-    private val jsonTextArea: JTextArea
+    private val jsonTextArea: JBTextArea
     private val indexLabel: JLabel
-    private val idLabel: JLabel
+    private val idField: JBTextField
     private val versionLabel: JLabel
     private val seqNoLabel: JLabel
     private val primaryTermLabel: JLabel
@@ -42,23 +55,28 @@ class DocumentEditorPanel(
     private val readOnlyBadge: JLabel
 
     init {
-        layout = BorderLayout(5, 5)
-        border = BorderFactory.createEmptyBorder(5, 5, 5, 5)
+        layout = BorderLayout(4, 4)
+        border = JBUI.Borders.empty(4)
+        minimumSize = Dimension(220, 150)
 
-        // Top info panel
-        val infoPanel = JPanel(FlowLayout(FlowLayout.LEFT, 10, 5))
+        val infoPanel = JPanel(FlowLayout(FlowLayout.LEFT, 8, 2))
         indexLabel = JLabel("Index: --")
-        idLabel = JLabel("ID: --")
-        versionLabel = JLabel("Version: --")
-        seqNoLabel = JLabel("SeqNo: --")
-        primaryTermLabel = JLabel("PrimaryTerm: --")
-        readOnlyBadge = JLabel("READ-ONLY")
-        readOnlyBadge.foreground = Color.RED
-        readOnlyBadge.font = Font(readOnlyBadge.font.fontName, Font.BOLD, 12)
-        readOnlyBadge.isVisible = profile.readOnly
+        idField = JBTextField(14).apply {
+            isEditable = false
+            emptyText.text = "ID"
+        }
+        versionLabel = JLabel("Ver: --")
+        seqNoLabel = JLabel("Seq: --")
+        primaryTermLabel = JLabel("Term: --")
+        readOnlyBadge = JLabel("READ-ONLY").apply {
+            foreground = JBColor(Color(180, 0, 0), Color(230, 100, 100))
+            font = font.deriveFont(Font.BOLD, 12f)
+            isVisible = profile.readOnly
+        }
 
         infoPanel.add(indexLabel)
-        infoPanel.add(idLabel)
+        infoPanel.add(JLabel("ID:"))
+        infoPanel.add(idField)
         infoPanel.add(versionLabel)
         infoPanel.add(seqNoLabel)
         infoPanel.add(primaryTermLabel)
@@ -66,62 +84,77 @@ class DocumentEditorPanel(
         infoPanel.add(readOnlyBadge)
         add(infoPanel, BorderLayout.NORTH)
 
-        // JSON text area
-        jsonTextArea = JTextArea(20, 60)
-        jsonTextArea.font = Font("Monospaced", Font.PLAIN, 12)
-        jsonTextArea.isEditable = !profile.readOnly
-        val scrollPane = JBScrollPane(jsonTextArea)
-        add(scrollPane, BorderLayout.CENTER)
+        jsonTextArea = JBTextArea().apply {
+            font = Font(Font.MONOSPACED, Font.PLAIN, 12)
+            isEditable = !profile.readOnly
+            emptyText.text = "Select a document from the table to view or edit JSON"
+        }
+        add(JBScrollPane(jsonTextArea), BorderLayout.CENTER)
 
-        // Button panel
-        val buttonPanel = JPanel(FlowLayout(FlowLayout.RIGHT, 5, 5))
-
-        saveButton = JButton("Save")
-        saveButton.addActionListener { saveDocument() }
-        saveButton.isEnabled = !profile.readOnly
+        val buttonPanel = JPanel(FlowLayout(FlowLayout.RIGHT, 6, 2))
+        saveButton = JButton("Save").apply {
+            addActionListener { saveDocument() }
+            isEnabled = false
+        }
+        deleteButton = JButton("Delete").apply {
+            addActionListener { deleteDocument() }
+            isEnabled = false
+        }
         buttonPanel.add(saveButton)
-
-        deleteButton = JButton("Delete")
-        deleteButton.addActionListener { deleteDocument() }
-        deleteButton.isEnabled = !profile.readOnly
         buttonPanel.add(deleteButton)
-
         add(buttonPanel, BorderLayout.SOUTH)
 
         clear()
     }
 
+    /** Switch editor into "New Document" mode for the given index. */
+    fun startNewDocument(index: String) {
+        if (profile.readOnly) return
+        currentHit = null
+        createModeIndex = index
+        indexLabel.text = "Index: $index"
+        idField.text = UUID.randomUUID().toString()
+        idField.isEditable = true
+        versionLabel.text = "Ver: new"
+        seqNoLabel.text = "Seq: --"
+        primaryTermLabel.text = "Term: --"
+        jsonTextArea.isEditable = true
+        jsonTextArea.text = "{\n  \n}"
+        jsonTextArea.caretPosition = 4
+        saveButton.isEnabled = true
+        deleteButton.isEnabled = false
+    }
+
     /** Load a document hit for viewing/editing. */
     fun loadDocument(hit: DocumentHit) {
         currentHit = hit
+        createModeIndex = null
 
         indexLabel.text = "Index: ${hit.index}"
-        idLabel.text = "ID: ${hit.id}"
-        versionLabel.text = "Version: ${hit.version ?: "?"}"
-        seqNoLabel.text = "SeqNo: ${hit.seqNo ?: "?"}"
-        primaryTermLabel.text = "PrimaryTerm: ${hit.primaryTerm ?: "?"}"
+        idField.text = hit.id
+        idField.isEditable = false
+        versionLabel.text = "Ver: ${hit.version ?: "?"}"
+        seqNoLabel.text = "Seq: ${hit.seqNo ?: "?"}"
+        primaryTermLabel.text = "Term: ${hit.primaryTerm ?: "?"}"
         readOnlyBadge.isVisible = profile.readOnly
         jsonTextArea.isEditable = !profile.readOnly
         saveButton.isEnabled = !profile.readOnly
         deleteButton.isEnabled = !profile.readOnly
 
-        if (hit.source != null) {
-            jsonTextArea.text = hit.sourcePretty
-        } else {
-            jsonTextArea.text = "null"
-        }
-
-        jsonTextArea.setCaretPosition(0)
+        jsonTextArea.text = if (hit.source != null) hit.sourcePretty else "null"
+        jsonTextArea.caretPosition = 0
     }
 
     /** Clear the editor. */
     fun clear() {
         currentHit = null
+        createModeIndex = null
         indexLabel.text = "Index: --"
-        idLabel.text = "ID: --"
-        versionLabel.text = "Version: --"
-        seqNoLabel.text = "SeqNo: --"
-        primaryTermLabel.text = "PrimaryTerm: --"
+        idField.text = ""
+        idField.isEditable = false
+        versionLabel.text = "Ver: --"
+        seqNoLabel.text = "Seq: --"
+        primaryTermLabel.text = "Term: --"
         readOnlyBadge.isVisible = profile.readOnly
         jsonTextArea.isEditable = !profile.readOnly
         saveButton.isEnabled = false
@@ -130,6 +163,18 @@ class DocumentEditorPanel(
     }
 
     private fun saveDocument() {
+        val sourceMap = parseSourceMap() ?: return
+        val newIdx = createModeIndex
+        if (newIdx != null) {
+            val newId = idField.text.trim()
+            if (newId.isEmpty()) {
+                Messages.showWarningDialog(project, "Document ID is required.", "Missing ID")
+                return
+            }
+            createDocumentAsync(newIdx, newId, sourceMap)
+            return
+        }
+
         val hit = currentHit ?: return
         if (hit.seqNo == null || hit.primaryTerm == null) {
             Messages.showErrorDialog(
@@ -139,32 +184,60 @@ class DocumentEditorPanel(
             )
             return
         }
+        updateDocumentAsync(hit, sourceMap)
+    }
 
+    private fun parseSourceMap(): Map<String, Any?>? {
         val jsonText = jsonTextArea.text.trim()
         if (jsonText.isEmpty()) {
-            Messages.showWarningDialog(project, "Document source cannot be empty", "Invalid Document")
-            return
+            Messages.showWarningDialog(project, "Document source cannot be empty.", "Invalid Document")
+            return null
         }
-
-        // Parse JSON to validate
-        val mapper = com.fasterxml.jackson.databind.ObjectMapper()
-        val sourceMap: Map<String, Any?>
-        try {
+        return try {
             val tree = mapper.readTree(jsonText)
-            sourceMap = mapper.convertValue(tree, object : com.fasterxml.jackson.core.type.TypeReference<Map<String, Any?>>() {}) as Map<String, Any?>
+            mapper.convertValue(tree, object : TypeReference<Map<String, Any?>>() {})
         } catch (e: Exception) {
-            Messages.showErrorDialog(
-                project,
-                "Invalid JSON: ${e.message}",
-                "Invalid Document"
-            )
-            return
+            Messages.showErrorDialog(project, "Invalid JSON: ${e.message}", "Invalid Document")
+            null
         }
+    }
 
-        // Run save in background
-        com.intellij.openapi.progress.ProgressManager.getInstance().run(
-            object : com.intellij.openapi.progress.Task.Backgroundable(project, "Saving document", false) {
-                override fun run(indicator: com.intellij.openapi.progress.ProgressIndicator) {
+    private fun createDocumentAsync(index: String, id: String, sourceMap: Map<String, Any?>) {
+        ProgressManager.getInstance().run(
+            object : Task.Backgroundable(project, "Creating document", false) {
+                override fun run(indicator: ProgressIndicator) {
+                    try {
+                        val response = documentService.createDocument(profile, index, id, sourceMap, indicator)
+                        val refreshed = if (response.statusLine.statusCode in 200..299) {
+                            documentService.getDocument(profile, index, id, indicator)
+                        } else null
+                        ApplicationManager.getApplication().invokeLater {
+                            if (response.statusLine.statusCode in 200..299) {
+                                Messages.showInfoMessage(project, "Document created.", "Create Complete")
+                                refreshed?.let { loadDocument(it) }
+                                onDocumentChanged?.invoke()
+                            } else {
+                                Messages.showErrorDialog(
+                                    project,
+                                    "Create failed: HTTP ${response.statusLine.statusCode}",
+                                    "Create Failed"
+                                )
+                            }
+                        }
+                    } catch (e: Exception) {
+                        ApplicationManager.getApplication().invokeLater {
+                            Messages.showErrorDialog(project, e.message ?: "Create failed", "Create Failed")
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    private fun updateDocumentAsync(hit: DocumentHit, sourceMap: Map<String, Any?>) {
+        ProgressManager.getInstance().run(
+            object : Task.Backgroundable(project, "Saving document", false) {
+                override fun run(indicator: ProgressIndicator) {
                     try {
                         val response = documentService.updateDocument(
                             profile = profile,
@@ -175,16 +248,14 @@ class DocumentEditorPanel(
                             ifPrimaryTerm = hit.primaryTerm!!,
                             indicator = indicator
                         )
-
-                        javax.swing.SwingUtilities.invokeLater {
+                        val refreshed = if (response.statusLine.statusCode in 200..299) {
+                            documentService.getDocument(profile, hit.index, hit.id, indicator)
+                        } else null
+                        ApplicationManager.getApplication().invokeLater {
                             if (response.statusLine.statusCode in 200..299) {
-                                Messages.showInfoMessage(
-                                    "Document saved successfully.",
-                                    "Save Complete"
-                                )
-                                // Refresh hit info
-                                currentHit = documentService.getDocument(profile, hit.index, hit.id)
-                                currentHit?.let { loadDocument(it) }
+                                Messages.showInfoMessage(project, "Document saved.", "Save Complete")
+                                refreshed?.let { loadDocument(it) }
+                                onDocumentChanged?.invoke()
                             } else {
                                 Messages.showErrorDialog(
                                     project,
@@ -194,12 +265,8 @@ class DocumentEditorPanel(
                             }
                         }
                     } catch (e: Exception) {
-                        javax.swing.SwingUtilities.invokeLater {
-                            Messages.showErrorDialog(
-                                project,
-                                e.message ?: e::class.simpleName,
-                                "Save Failed"
-                            )
+                        ApplicationManager.getApplication().invokeLater {
+                            Messages.showErrorDialog(project, e.message ?: "Save failed", "Save Failed")
                         }
                     }
                 }
@@ -209,28 +276,24 @@ class DocumentEditorPanel(
 
     private fun deleteDocument() {
         val hit = currentHit ?: return
-
         val result = Messages.showYesNoDialog(
             project,
-            "Are you sure you want to delete document '${hit.id}' from index '${hit.index}'?",
+            "Delete document '${hit.id}' from index '${hit.index}'?",
             "Confirm Delete",
-            null
+            Messages.getWarningIcon()
         )
         if (result != Messages.YES) return
 
-        com.intellij.openapi.progress.ProgressManager.getInstance().run(
-            object : com.intellij.openapi.progress.Task.Backgroundable(project, "Deleting document", false) {
-                override fun run(indicator: com.intellij.openapi.progress.ProgressIndicator) {
+        ProgressManager.getInstance().run(
+            object : Task.Backgroundable(project, "Deleting document", false) {
+                override fun run(indicator: ProgressIndicator) {
                     try {
                         val response = documentService.deleteDocument(profile, hit.index, hit.id, indicator)
-
-                        javax.swing.SwingUtilities.invokeLater {
+                        ApplicationManager.getApplication().invokeLater {
                             if (response.statusLine.statusCode in 200..299) {
-                                Messages.showInfoMessage(
-                                    "Document deleted successfully.",
-                                    "Delete Complete"
-                                )
+                                Messages.showInfoMessage(project, "Document deleted.", "Delete Complete")
                                 clear()
+                                onDocumentChanged?.invoke()
                             } else {
                                 Messages.showErrorDialog(
                                     project,
@@ -240,12 +303,8 @@ class DocumentEditorPanel(
                             }
                         }
                     } catch (e: Exception) {
-                        javax.swing.SwingUtilities.invokeLater {
-                            Messages.showErrorDialog(
-                                project,
-                                e.message ?: e::class.simpleName,
-                                "Delete Failed"
-                            )
+                        ApplicationManager.getApplication().invokeLater {
+                            Messages.showErrorDialog(project, e.message ?: "Delete failed", "Delete Failed")
                         }
                     }
                 }

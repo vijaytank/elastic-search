@@ -4,6 +4,7 @@ import app.elastic.esplugin.core.ClusterHealth
 import app.elastic.esplugin.core.IndexInfo
 import app.elastic.esplugin.core.AliasInfo
 import app.elastic.esplugin.core.DataStreamInfo
+import app.elastic.esplugin.core.TemplateInfo
 import javax.swing.tree.DefaultMutableTreeNode
 import java.util.Enumeration
 
@@ -46,6 +47,9 @@ class ExplorerTreeNode private constructor(
         private set
 
     var dataStreamInfo: DataStreamInfo? = null
+        private set
+
+    var templateInfo: TemplateInfo? = null
         private set
 
     fun setClusterHealth(health: ClusterHealth) {
@@ -128,6 +132,12 @@ class ExplorerTreeNode private constructor(
 
         fun createTemplatesGroup(): ExplorerTreeNode {
             return ExplorerTreeNode(ExplorerNodeType.TEMPLATES_GROUP, "Templates")
+        }
+
+        fun createTemplateNode(info: TemplateInfo): ExplorerTreeNode {
+            val node = ExplorerTreeNode(ExplorerNodeType.TEMPLATE, info.name)
+            node.templateInfo = info
+            return node
         }
     }
 }

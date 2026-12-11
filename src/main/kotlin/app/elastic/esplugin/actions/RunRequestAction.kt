@@ -17,7 +17,6 @@ import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.runReadAction
-import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
@@ -50,7 +49,7 @@ class RunRequestAction : AnAction("Run Elasticsearch Request") {
             val fileContent = document.getText()
             val requests = RequestParser().parse(fileContent)
 
-            val request = requests.firstOrNull { it.lineStart <= lineNumber + 1 } ?: return@runReadAction
+            val request = requests.lastOrNull { it.lineStart <= lineNumber + 1 } ?: return@runReadAction
 
             executeRequest(project, request)
         }
@@ -64,19 +63,30 @@ class RunRequestAction : AnAction("Run Elasticsearch Request") {
     }
 
     private fun executeRequest(project: Project, request: ParsedRequest) {
-        val connectionService = project.service<ConnectionService>()
-        val profile = connectionService.activeProfile ?: return
+        val profile = ConnectionService.getInstance().activeProfile
+        if (profile == null) {
+            Notifications.Bus.notify(
+                Notification(
+                    "Elasticsearch Client",
+                    "No active connection",
+                    "Please add or select a connection in the ElasticConnections tool window.",
+                    NotificationType.WARNING
+                ),
+                project
+            )
+            return
+        }
 
         // Read-only guard: check before any destructive guard or network I/O
         val guard = RequestGuard()
         val guardResult = guard.check(profile, request)
         if (guardResult != app.elastic.esplugin.core.RequestGuardResult.ALLOWED) {
             Notifications.Bus.notify(
-                com.intellij.notification.Notification(
+                Notification(
                     "Elasticsearch Client",
                     "Request blocked",
                     guard.getBlockReason(guardResult),
-                    com.intellij.notification.NotificationType.WARNING
+                    NotificationType.WARNING
                 ),
                 project
             )
@@ -87,24 +97,37 @@ class RunRequestAction : AnAction("Run Elasticsearch Request") {
         if (request.method.equals("DELETE", ignoreCase = true) ||
             request.path.contains("_delete_by_query")) {
             val result = Messages.showYesNoDialog(
+                project,
                 "This is a destructive request (${request.method} ${request.path}).\nAre you sure you want to execute it?",
                 "Confirm Destructive Request",
-                null
+                Messages.getWarningIcon()
             )
             if (result != Messages.YES) return
         }
 
         // Execute in background via RequestExecutor
         ProgressManager.getInstance().run(
-            object : com.intellij.openapi.progress.Task.Backgroundable(project, "Executing request", false) {
+            object : com.intellij.openapi.progress.Task.Backgroundable(project, "Executing request", true) {
                 override fun run(indicator: com.intellij.openapi.progress.ProgressIndicator) {
                     try {
                         val executor = RequestExecutor()
-                        val responseBody = executor.executeOrThrow(profile, request, indicator = indicator)
+                        val result = executor.execute(profile, request, indicator = indicator)
 
-                        // UI update must be on EDT
                         ApplicationManager.getApplication().invokeLater {
-                            showResponse(project, request, responseBody)
+                            if (result.isSuccess) {
+                                showResponse(
+                                    project,
+                                    request,
+                                    result.body,
+                                    result.statusCode.toString(),
+                                    result.durationMs
+                                )
+                            } else {
+                                val kind = EsErrorKind.fromException(
+                                    Exception(result.error ?: "HTTP ${result.statusCode}")
+                                )
+                                showError(project, kind, result.error ?: "HTTP ${result.statusCode}")
+                            }
                         }
                     } catch (ex: RequestExecutionException) {
                         ApplicationManager.getApplication().invokeLater {
@@ -124,19 +147,18 @@ class RunRequestAction : AnAction("Run Elasticsearch Request") {
     private fun showResponse(
         project: Project,
         request: ParsedRequest,
-        responseBody: String
+        responseBody: String,
+        status: String,
+        durationMs: Long
     ) {
-        // Store response for the viewer tool window
-        LastResponseHolder.set(responseBody, "${request.method} ${request.path}")
-
-        // Open response viewer tool window
+        LastResponseHolder.set(responseBody, "${request.method} ${request.path}", status, durationMs)
         ResponseViewerToolWindowFactory.show(project)
 
         Notifications.Bus.notify(
             Notification(
                 "Elasticsearch Client",
                 "Request executed: ${request.method} ${request.path}",
-                "Response received (${responseBody.length} bytes). Open Response Viewer tool window to see details.",
+                "HTTP $status (${responseBody.length} bytes, ${durationMs}ms).",
                 NotificationType.INFORMATION
             ),
             project

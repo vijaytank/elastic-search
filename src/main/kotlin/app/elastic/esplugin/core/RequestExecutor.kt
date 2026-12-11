@@ -33,7 +33,8 @@ class RequestExecutor {
 
     private val clientFactory = ClientFactory
     private val requestGuard = RequestGuard()
-    private val history = QueryHistoryService()
+    private val history: QueryHistoryService
+        get() = QueryHistoryService.getInstance()
 
     /**
      * Executes a request against the given profile.

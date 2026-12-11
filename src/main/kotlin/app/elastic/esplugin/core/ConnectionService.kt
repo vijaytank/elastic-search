@@ -81,6 +81,11 @@ class ConnectionService : PersistentStateComponent<Element> {
         activeProfileListeners.add(callback)
     }
 
+    /** Unregisters a previously registered active profile listener. */
+    fun removeActiveProfileListener(callback: () -> Unit) {
+        activeProfileListeners.remove(callback)
+    }
+
     /** Adds or replaces a profile. Secrets must be stored separately via PasswordSafeService. */
     fun addOrUpdateProfile(profile: ConnectionProfile) {
         state.addProfile(profile)

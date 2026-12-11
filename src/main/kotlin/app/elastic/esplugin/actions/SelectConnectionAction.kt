@@ -5,7 +5,6 @@ import app.elastic.esplugin.core.ConnectionService
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
-import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
 import javax.swing.*
@@ -20,7 +19,7 @@ class SelectConnectionAction : AnAction("Select Connection") {
 
     override fun actionPerformed(e: AnActionEvent) {
         val project = e.project ?: return
-        val connectionService = project.service<ConnectionService>()
+        val connectionService = ConnectionService.getInstance()
         val profiles = connectionService.profiles
 
         if (profiles.isEmpty()) {
@@ -36,10 +35,10 @@ class SelectConnectionAction : AnAction("Select Connection") {
         if (dialog.showAndGet()) {
             val selected = dialog.selectedProfile
             if (selected != null) {
-                connectionService.addOrUpdateProfile(selected)
+                connectionService.setActiveProfile(selected.id)
                 com.intellij.openapi.ui.Messages.showInfoMessage(
                     project,
-                    "Connection '${selected.name}' selected as default.",
+                    "Connection '${selected.name}' selected as active connection.",
                     "Select Connection"
                 )
             }

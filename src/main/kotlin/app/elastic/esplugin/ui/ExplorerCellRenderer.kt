@@ -1,16 +1,23 @@
 package app.elastic.esplugin.ui
 
 import app.elastic.esplugin.core.ConnectionService
-import javax.swing.*
-import javax.swing.tree.DefaultTreeCellRenderer
-import java.awt.*
+import com.intellij.ui.JBColor
+import java.awt.Color
 import java.awt.Component
+import javax.swing.JLabel
+import javax.swing.JTree
+import javax.swing.tree.DefaultTreeCellRenderer
 
 /**
  * Cell renderer for the explorer tree.
  * Shows status colors for cluster health and lock badges for read-only connections.
  */
+@Suppress("MagicNumber")
 class ExplorerCellRenderer : DefaultTreeCellRenderer() {
+
+    private val greenColor = JBColor(Color(0, 140, 0), Color(98, 190, 98))
+    private val yellowColor = JBColor(Color(180, 130, 0), Color(220, 180, 60))
+    private val redColor = JBColor(Color(180, 0, 0), Color(230, 100, 100))
 
     override fun getTreeCellRendererComponent(
         tree: JTree?,
@@ -23,44 +30,67 @@ class ExplorerCellRenderer : DefaultTreeCellRenderer() {
     ): Component {
         val component = super.getTreeCellRendererComponent(tree, value, isSelected, expanded, leaf, row, hasFocus)
 
-        if (value is ExplorerTreeNode) {
-            val node = value
-            val label = component as JLabel
-
-            // Check if active connection is read-only and show lock badge on cluster root
+        if (value is ExplorerTreeNode && component is JLabel) {
             val isReadOnly = ConnectionService.getInstance().activeProfile?.readOnly == true
-            val lockIcon = if (isReadOnly && node.type == ExplorerNodeType.CLUSTER) " 🔒" else ""
+            val lockIcon = if (isReadOnly && value.type == ExplorerNodeType.CLUSTER) " 🔒" else ""
 
-            val text = when (node.type) {
+            val text = when (value.type) {
                 ExplorerNodeType.CLUSTER -> {
-                    val health = node.clusterHealth
-                    val statusColor = when (health?.status?.lowercase()) {
-                        "green" -> Color(0, 150, 0)
-                        "yellow" -> Color(180, 150, 0)
-                        "red" -> Color(180, 0, 0)
-                        else -> Color.GRAY
+                    val health = value.clusterHealth
+                    if (!isSelected) {
+                        component.foreground = healthColor(health?.status)
                     }
-                    label.foreground = statusColor
-                    "Cluster: ${node.name}${lockIcon} (${health?.status ?: "unknown"})"
+                    "Cluster: ${value.name}$lockIcon (${health?.status ?: "unknown"})"
                 }
                 ExplorerNodeType.INDEX -> {
-                    val info = node.indexInfo
+                    val info = value.indexInfo
                     if (info != null) {
-                        val healthColor = when (info.health.lowercase()) {
-                            "green" -> Color(0, 150, 0)
-                            "yellow" -> Color(180, 150, 0)
-                            "red" -> Color(180, 0, 0)
-                            else -> Color.GRAY
+                        if (!isSelected) {
+                            component.foreground = healthColor(info.health)
                         }
-                        label.foreground = healthColor
+                        component.toolTipText =
+                            "${info.index} | health=${info.health} | status=${info.status} | " +
+                            "docs=${info.docsCount} | size=${info.storeSize}"
+                        "${value.name} (${info.docsCount} docs, ${info.storeSize})"
+                    } else {
+                        value.name
                     }
-                    node.name
                 }
-                else -> node.name
+                ExplorerNodeType.ALIAS -> {
+                    val info = value.aliasInfo
+                    if (info != null) "${value.name} -> ${info.index}" else value.name
+                }
+                ExplorerNodeType.TEMPLATE -> {
+                    val info = value.templateInfo
+                    if (info != null && info.indexPatterns.isNotEmpty()) {
+                        "${value.name} (${info.indexPatterns})"
+                    } else value.name
+                }
+                else -> {
+                    val count = value.childCount
+                    if (count > 0 && value.type in setOf(
+                            ExplorerNodeType.INDICES_GROUP,
+                            ExplorerNodeType.ALIASES_GROUP,
+                            ExplorerNodeType.DATA_STREAMS_GROUP,
+                            ExplorerNodeType.TEMPLATES_GROUP
+                        )
+                    ) {
+                        "${value.name} ($count)"
+                    } else {
+                        value.name
+                    }
+                }
             }
-            label.text = text
+            component.text = text
         }
 
         return component
+    }
+
+    private fun healthColor(status: String?): Color = when (status?.lowercase()) {
+        "green" -> greenColor
+        "yellow" -> yellowColor
+        "red" -> redColor
+        else -> JBColor.GRAY
     }
 }

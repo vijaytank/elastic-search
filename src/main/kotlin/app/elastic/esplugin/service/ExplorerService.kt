@@ -8,6 +8,8 @@ import app.elastic.esplugin.core.IndexInfo
 import app.elastic.esplugin.core.NodeInfo
 import app.elastic.esplugin.core.AliasInfo
 import app.elastic.esplugin.core.DataStreamInfo
+import app.elastic.esplugin.core.TemplateInfo
+import app.elastic.esplugin.core.VersionDetector
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
@@ -18,6 +20,7 @@ import org.elasticsearch.client.Response
 import org.elasticsearch.client.RestClient
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Result of loading cluster data.
@@ -27,41 +30,54 @@ data class ClusterData(
     val indices: List<IndexInfo>,
     val nodes: List<NodeInfo>,
     val aliases: List<AliasInfo>,
-    val dataStreams: List<DataStreamInfo>
+    val dataStreams: List<DataStreamInfo>,
+    val templates: List<TemplateInfo> = emptyList()
 )
 
 /**
- * Service that loads cluster data (health, indices, nodes, aliases, data streams)
+ * Service that loads cluster data (health, indices, nodes, aliases, data streams, templates)
  * in the background. Never blocks the EDT.
  */
 class ExplorerService {
 
     private val mapper = ObjectMapper()
+    private val clusterDataCache = ConcurrentHashMap<String, ClusterData>()
+
+    /** Returns the last loaded [ClusterData] for a profile, or null if not yet loaded. */
+    fun getCachedClusterData(profileId: String): ClusterData? = clusterDataCache[profileId]
 
     /**
      * Loads all cluster data for the given profile in the background.
      * Calls [onSuccess] with the result or [onError] with the exception.
      */
     fun loadClusterData(
-        project: com.intellij.openapi.project.Project,
+        project: Project,
         profile: ConnectionProfile,
         onSuccess: (ClusterData) -> Unit,
         onError: (Throwable) -> Unit
     ) {
         ProgressManager.getInstance().run(
             object : Task.Backgroundable(project, "Loading cluster data for '${profile.name}'", true) {
-                override fun run(indicator: com.intellij.openapi.progress.ProgressIndicator) {
+                override fun run(indicator: ProgressIndicator) {
                     try {
-                        val restClient = buildRestClient(profile)
+                        val restClient = ClientFactory.createRestClient(profile)
                         try {
+                            detectVersion(restClient)
+                            indicator.checkCanceled()
                             val health = loadHealth(restClient)
+                            indicator.checkCanceled()
                             val indices = loadIndices(restClient)
+                            indicator.checkCanceled()
                             val nodes = loadNodes(restClient)
                             val aliases = loadAliases(restClient)
                             val dataStreams = loadDataStreams(restClient)
+                            val templates = loadTemplates(restClient)
+
+                            val data = ClusterData(health, indices, nodes, aliases, dataStreams, templates)
+                            clusterDataCache[profile.id] = data
 
                             ApplicationManager.getApplication().invokeLater {
-                                onSuccess(ClusterData(health, indices, nodes, aliases, dataStreams))
+                                onSuccess(data)
                             }
                         } finally {
                             restClient.close()
@@ -76,45 +92,21 @@ class ExplorerService {
         )
     }
 
-    private fun buildRestClient(profile: ConnectionProfile): RestClient {
-        val hosts = profile.urls.map { org.apache.http.HttpHost.create(it) }.toTypedArray()
-        val builder = RestClient.builder(*hosts)
-
-        when (profile.authType) {
-            app.elastic.esplugin.core.AuthType.BASIC -> {
-                val credentialsProvider = org.apache.http.impl.client.BasicCredentialsProvider()
-                credentialsProvider.setCredentials(
-                    org.apache.http.auth.AuthScope.ANY,
-                    org.apache.http.auth.UsernamePasswordCredentials(profile.username, profile.password)
-                )
-                builder.setHttpClientConfigCallback { httpClientBuilder ->
-                    httpClientBuilder.setDefaultCredentialsProvider(credentialsProvider)
+    private fun detectVersion(restClient: RestClient) {
+        try {
+            val response = executeGet(restClient, "/")
+            val root = parseJson(response)
+            val versionStr = root.path("version").path("number").asText()
+            if (versionStr.isNotEmpty()) {
+                val vd = ApplicationManager.getApplication()?.getService(VersionDetector::class.java)
+                val parsed = vd?.parseVersion(versionStr)
+                if (parsed != null) {
+                    vd.setVersion(parsed)
                 }
             }
-            app.elastic.esplugin.core.AuthType.API_KEY -> {
-                builder.setDefaultHeaders(
-                    arrayOf(org.apache.http.message.BasicHeader("Authorization", "ApiKey ${profile.apiKey}"))
-                )
-            }
-            app.elastic.esplugin.core.AuthType.BEARER -> {
-                builder.setDefaultHeaders(
-                    arrayOf(org.apache.http.message.BasicHeader("Authorization", "Bearer ${profile.bearerToken}"))
-                )
-            }
-            app.elastic.esplugin.core.AuthType.NONE -> { /* no auth */ }
+        } catch (_: Exception) {
+            // Non-fatal: version detection is best-effort here
         }
-
-        if (profile.tls.skipVerify) {
-            builder.setHttpClientConfigCallback { httpClientBuilder ->
-                val sslContext = org.apache.http.ssl.SSLContexts.custom()
-                    .loadTrustMaterial(null, { _, _ -> true })
-                    .build()
-                httpClientBuilder.setSSLContext(sslContext)
-                httpClientBuilder.setSSLHostnameVerifier { _, _ -> true }
-            }
-        }
-
-        return builder.build()
     }
 
     private fun executeGet(restClient: RestClient, path: String): Response {
@@ -130,50 +122,42 @@ class ExplorerService {
         }
     }
 
-    private fun loadHealth(restClient: RestClient): ClusterHealth? {
-        return try {
-            val response = executeGet(restClient, "/_cluster/health")
-            val root = parseJson(response)
-            ClusterHealth(
-                clusterName = root.get("cluster_name")?.asText() ?: "unknown",
-                status = root.get("status")?.asText() ?: "unknown",
-                timedOut = root.get("timed_out")?.asBoolean() ?: false,
-                numberOfNodes = root.get("number_of_nodes")?.asInt() ?: 0,
-                numberOfDataNodes = root.get("number_of_data_nodes")?.asInt() ?: 0,
-                activePrimaryShards = root.get("active_primary_shards")?.asInt() ?: 0,
-                activeShards = root.get("active_shards")?.asInt() ?: 0,
-                relocatingShards = root.get("relocating_shards")?.asInt() ?: 0,
-                initializingShards = root.get("initializing_shards")?.asInt() ?: 0,
-                unassignedShards = root.get("unassigned_shards")?.asInt() ?: 0
-            )
-        } catch (ex: Exception) {
-            null
-        }
+    private fun loadHealth(restClient: RestClient): ClusterHealth {
+        val response = executeGet(restClient, "/_cluster/health")
+        val root = parseJson(response)
+        return ClusterHealth(
+            clusterName = root.get("cluster_name")?.asText() ?: "unknown",
+            status = root.get("status")?.asText() ?: "unknown",
+            timedOut = root.get("timed_out")?.asBoolean() ?: false,
+            numberOfNodes = root.get("number_of_nodes")?.asInt() ?: 0,
+            numberOfDataNodes = root.get("number_of_data_nodes")?.asInt() ?: 0,
+            activePrimaryShards = root.get("active_primary_shards")?.asInt() ?: 0,
+            activeShards = root.get("active_shards")?.asInt() ?: 0,
+            relocatingShards = root.get("relocating_shards")?.asInt() ?: 0,
+            initializingShards = root.get("initializing_shards")?.asInt() ?: 0,
+            unassignedShards = root.get("unassigned_shards")?.asInt() ?: 0
+        )
     }
 
     private fun loadIndices(restClient: RestClient): List<IndexInfo> {
-        return try {
-            val response = executeGet(restClient, "/_cat/indices?format=json")
-            val root = parseJson(response)
-            val results = mutableListOf<IndexInfo>()
-            for (node in root) {
-                results.add(IndexInfo(
-                    health = node.get("health")?.asText() ?: "unknown",
-                    status = node.get("status")?.asText() ?: "unknown",
-                    index = node.get("index")?.asText() ?: "unknown",
-                    uuid = node.get("uuid")?.asText() ?: "unknown",
-                    pri = node.get("pri")?.asText() ?: "0",
-                    rep = node.get("rep")?.asText() ?: "0",
-                    docsCount = node.get("docs.count")?.asText() ?: "0",
-                    docsDeleted = node.get("docs.deleted")?.asText() ?: "0",
-                    storeSize = node.get("store.size")?.asText() ?: "0b",
-                    priStoreSize = node.get("pri.store.size")?.asText() ?: "0b"
-                ))
-            }
-            results
-        } catch (ex: Exception) {
-            emptyList()
+        val response = executeGet(restClient, "/_cat/indices?format=json&s=index")
+        val root = parseJson(response)
+        val results = mutableListOf<IndexInfo>()
+        for (node in root) {
+            results.add(IndexInfo(
+                health = node.get("health")?.asText() ?: "unknown",
+                status = node.get("status")?.asText() ?: "unknown",
+                index = node.get("index")?.asText() ?: "unknown",
+                uuid = node.get("uuid")?.asText() ?: "unknown",
+                pri = node.get("pri")?.asText() ?: "0",
+                rep = node.get("rep")?.asText() ?: "0",
+                docsCount = node.get("docs.count")?.asText() ?: "0",
+                docsDeleted = node.get("docs.deleted")?.asText() ?: "0",
+                storeSize = node.get("store.size")?.asText() ?: "0b",
+                priStoreSize = node.get("pri.store.size")?.asText() ?: "0b"
+            ))
         }
+        return results
     }
 
     private fun loadNodes(restClient: RestClient): List<NodeInfo> {
@@ -232,6 +216,24 @@ class ExplorerService {
         }
     }
 
+    private fun loadTemplates(restClient: RestClient): List<TemplateInfo> {
+        return try {
+            val response = executeGet(restClient, "/_cat/templates?format=json&s=name")
+            val root = parseJson(response)
+            val results = mutableListOf<TemplateInfo>()
+            for (node in root) {
+                results.add(TemplateInfo(
+                    name = node.get("name")?.asText() ?: "unknown",
+                    indexPatterns = node.get("index_patterns")?.asText() ?: "",
+                    order = node.get("order")?.asText() ?: "0"
+                ))
+            }
+            results
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     /**
      * Fetches index details: settings, mappings, and stats.
      */
@@ -250,6 +252,14 @@ class ExplorerService {
             parseJson(response).takeIf { it.size() > 0 }
         } catch (ex: Exception) {
             null
+        }
+    }
+
+    companion object {
+        @JvmStatic
+        fun getInstance(): ExplorerService {
+            return ApplicationManager.getApplication()?.getService(ExplorerService::class.java)
+                ?: ExplorerService()
         }
     }
 }

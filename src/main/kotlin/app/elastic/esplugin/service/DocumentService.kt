@@ -29,7 +29,8 @@ class DocumentService {
 
     private val executor = RequestExecutor()
     private val guard = RequestGuard()
-    private val history = QueryHistoryService()
+    private val history: QueryHistoryService
+        get() = QueryHistoryService.getInstance()
     private val objectMapper = ObjectMapper()
 
     /**
@@ -46,12 +47,13 @@ class DocumentService {
         params: DocumentSearchParams,
         indicator: com.intellij.openapi.progress.ProgressIndicator? = null
     ): DocumentSearchResult {
+        val searchPath = "/${params.index}/_search?seq_no_primary_term=true"
         // Read-only guard: search is read-only, but still check
         val guardResult = guard.check(
             profile,
             app.elastic.esplugin.editor.ParsedRequest(
                 method = "POST",
-                path = "/${params.index}/_search"
+                path = searchPath
             )
         )
         if (guardResult != app.elastic.esplugin.core.RequestGuardResult.ALLOWED) {
@@ -61,29 +63,37 @@ class DocumentService {
         // Build the search body
         val body = buildSearchBody(params)
 
-        val request = Request("POST", "/${params.index}/_search")
+        val request = Request("POST", searchPath)
         request.setEntity(StringEntity(body, ContentType.APPLICATION_JSON))
 
         val response = executeRequest(profile, request, indicator)
+        val responseBody = if (response.entity != null) {
+            EntityUtils.toString(response.entity, StandardCharsets.UTF_8)
+        } else "{}"
 
-        // Record in history
+        // Record in history and update ResponseViewer
         try {
-            val responseBody = if (response.entity != null) {
-                org.apache.http.util.EntityUtils.toString(response.entity, java.nio.charset.StandardCharsets.UTF_8)
-            } else ""
             history.add(
                 profileId = profile.id,
                 method = "POST",
                 path = "/${params.index}/_search",
                 body = body,
                 statusCode = response.statusLine.statusCode,
-                responseBody = responseBody.take(10000) // truncate large responses
+                responseBody = responseBody.take(10000)
             )
-        } catch (e: Exception) {
+            if (com.intellij.openapi.application.ApplicationManager.getApplication() != null) {
+                app.elastic.esplugin.editor.LastResponseHolder.set(
+                    responseBody,
+                    "POST /${params.index}/_search",
+                    response.statusLine.statusCode.toString(),
+                    0L
+                )
+            }
+        } catch (_: Exception) {
             // History recording failure shouldn't break the search
         }
 
-        return parseSearchResponse(response, params.index)
+        return parseSearchResponseBody(responseBody, params.index)
     }
 
     /**
@@ -213,40 +223,34 @@ class DocumentService {
     // ---- Internal helpers ----
 
     private fun buildSearchBody(params: DocumentSearchParams): String {
-        val sb = StringBuilder()
-        sb.append("{")
-
-        // Query
-        sb.append("\"query\":{")
-        if (params.queryString != null && params.queryString.isNotEmpty()) {
-            sb.append("\"query_string\":{\"query\":\"")
-            sb.append(params.queryString.replace("\"", "\\\""))
-            sb.append("\"}}")
+        val root = objectMapper.createObjectNode()
+        val queryNode = root.putObject("query")
+        if (!params.queryString.isNullOrBlank()) {
+            queryNode.putObject("query_string").put("query", params.queryString)
         } else {
-            sb.append("\"match_all\":{}")
+            queryNode.putObject("match_all")
         }
-        sb.append("}")
-
-        // Size
-        sb.append(",\"size\":").append(params.size)
-
-        // Sort
-        if (params.sort != null && params.sort.isNotEmpty()) {
-            val sortParts = params.sort.split(":")
-            val field = sortParts[0]
-            val order = if (sortParts.size > 1) sortParts[1] else "desc"
-            sb.append(",\"sort\":[{\"").append(field).append("\":{\"order\":\"").append(order).append("\"}}]")
-        }
-
-        // search_after
+        root.put("size", params.size)
         if (params.searchAfter != null && params.searchAfter.isNotEmpty()) {
-            sb.append(",\"search_after\":[")
-            sb.append(params.searchAfter.joinToString { "\"$it\"" })
-            sb.append("]")
+            val saArray = root.putArray("search_after")
+            for (v in params.searchAfter) {
+                when (v) {
+                    is Number -> saArray.add(v.toLong())
+                    is Boolean -> saArray.add(v)
+                    else -> saArray.add(v.toString())
+                }
+            }
+        } else if (params.from > 0) {
+            root.put("from", params.from)
         }
-
-        sb.append("}")
-        return sb.toString()
+        if (!params.sort.isNullOrBlank()) {
+            val sortParts = params.sort.split(":")
+            val field = sortParts[0].trim()
+            val order = if (sortParts.size > 1) sortParts[1].trim() else "desc"
+            val sortArray = root.putArray("sort")
+            sortArray.addObject().putObject(field).put("order", order)
+        }
+        return objectMapper.writeValueAsString(root)
     }
 
     private fun executeRequest(
@@ -254,24 +258,18 @@ class DocumentService {
         request: Request,
         indicator: com.intellij.openapi.progress.ProgressIndicator?
     ): Response {
-        val client = ClientFactory.createClient(profile)
+        indicator?.checkCanceled()
+        val restClient = ClientFactory.createRestClient(profile)
         return try {
-            val transport = client._transport() as co.elastic.clients.transport.rest_client.RestClientTransport
-            val restClient = transport.restClient()
+            indicator?.checkCanceled()
             restClient.performRequest(request)
         } finally {
-            client.close()
+            restClient.close()
         }
     }
 
-    private fun parseSearchResponse(response: Response, index: String): DocumentSearchResult {
-        val entity = response.entity
-        val body = if (entity != null) {
-            EntityUtils.toString(entity, StandardCharsets.UTF_8)
-        } else "{}"
-
-        val mapper = ObjectMapper()
-        val root = mapper.readTree(body)
+    private fun parseSearchResponseBody(body: String, index: String): DocumentSearchResult {
+        val root = objectMapper.readTree(body.ifBlank { "{}" })
 
         val hitsNode = root.get("hits")
         val totalNode = hitsNode?.get("total")
@@ -283,28 +281,7 @@ class DocumentService {
         val timedOut = root.get("timed_out")?.asBoolean() ?: false
 
         val hitNodes = hitsNode?.get("hits") ?: objectMapper.createArrayNode()
-        val hits = mutableListOf<DocumentHit>()
-
-        for (hitNode in hitNodes) {
-            val docIndex = hitNode.get("_index")?.asText() ?: index
-            val docId = hitNode.get("_id")?.asText() ?: ""
-            val source = hitNode.get("_source")
-            val version = hitNode.get("_version")?.asLong()
-            val seqNo = hitNode.get("_seq_no")?.asLong()
-            val primaryTerm = hitNode.get("_primary_term")?.asLong()
-
-            hits.add(
-                DocumentHit(
-                    index = docIndex,
-                    id = docId,
-                    source = source,
-                    version = version,
-                    seqNo = seqNo,
-                    primaryTerm = primaryTerm,
-                    found = true
-                )
-            )
-        }
+        val hits = hitNodes.map { parseHit(it, index) }
 
         return DocumentSearchResult(
             hits = hits,
@@ -312,6 +289,46 @@ class DocumentService {
             took = took,
             timedOut = timedOut
         )
+    }
+
+    private fun parseHit(hitNode: JsonNode, defaultIndex: String): DocumentHit {
+        val docIndex = hitNode.get("_index")?.asText() ?: defaultIndex
+        val docId = hitNode.get("_id")?.asText() ?: ""
+        val source = hitNode.get("_source")
+        val version = hitNode.get("_version")?.asLong()
+        val seqNo = hitNode.get("_seq_no")?.asLong()
+        val primaryTerm = hitNode.get("_primary_term")?.asLong()
+        val sortNode = hitNode.get("sort")
+        val sortValues = if (sortNode != null && sortNode.isArray) {
+            sortNode.map { elem ->
+                when {
+                    elem.isIntegralNumber -> elem.asLong()
+                    elem.isFloatingPointNumber -> elem.asDouble()
+                    elem.isBoolean -> elem.asBoolean()
+                    else -> elem.asText()
+                }
+            }
+        } else null
+
+        return DocumentHit(
+            index = docIndex,
+            id = docId,
+            source = source,
+            version = version,
+            seqNo = seqNo,
+            primaryTerm = primaryTerm,
+            found = true,
+            sortValues = sortValues
+        )
+    }
+
+    companion object {
+        @JvmStatic
+        fun getInstance(): DocumentService {
+            return com.intellij.openapi.application.ApplicationManager.getApplication()
+                ?.getService(DocumentService::class.java)
+                ?: DocumentService()
+        }
     }
 
     /**

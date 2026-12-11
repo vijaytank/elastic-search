@@ -91,5 +91,16 @@
 - Reactive tool windows: Documents & Query History update immediately on connection change
 - `ConnectionService` active profile listeners drive reactive updates
 
+### Fixed & Improved
+- `ClientFactory`: unified `createRestClient()` with single `HttpClientConfigCallback` combining auth, `skipVerify`, custom CA cert loading, and `ConnectionSettings` timeouts
+- `PasswordSafeService`: wired to IntelliJ `PasswordSafe` with in-memory fallback for headless unit tests
+- `ExplorerService` & `ConnectionsToolWindow`: fixed Basic Auth + TLS `skipVerify` callback overwrite bug, added `ConnectionCellRenderer`, auto-load cluster data on startup, real template loading (`_cat/templates`), index filter & system index toggle, responsive `JBSplitter` layout, and S6 index operations in context menu
+- `DocumentService`, `DocumentTablePanel`, `DocumentEditorPanel`, `DocumentsToolWindow`: fixed `HttpEntity` stream double-read bug, fixed `applicationService` lookup (`getInstance()`), added index selector dropdown populated from cluster cache, New Document creation, `from`/`search_after` paging, and `JBSplitter` layout
+- `QueryHistoryPanel` & `QueryHistoryService`: fixed `getInstance()` singleton sharing and `ConnectionService.getInstance()` lookup, added request/response preview splitter
+- `ResponseViewerPanel`: added Pretty JSON / Tree / Raw tabs and live updates via `LastResponseHolder` listeners
+- `ConnectionDialog`: CardLayout auth fields switching cleanly per `AuthType`
+- `plugin.xml`: removed deprecated `<application-components>`, registered `<notificationGroup>` entries
+- CI: set executable bit (`100755`) on `gradlew` and added `chmod +x ./gradlew` in `.github/workflows/ci.yml`
+
 [Unreleased]
 

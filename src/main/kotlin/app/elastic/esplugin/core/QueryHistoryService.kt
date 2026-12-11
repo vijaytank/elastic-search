@@ -48,7 +48,9 @@ class QueryHistoryService {
     private val history: ConcurrentLinkedQueue<HistoryEntry> = ConcurrentLinkedQueue()
     private val objectMapper = ObjectMapper()
 
-    constructor(maxEntries: Int = 500) {
+    constructor() : this(DEFAULT_MAX_ENTRIES)
+
+    constructor(maxEntries: Int) {
         this.maxEntries = maxEntries
     }
 
@@ -177,6 +179,18 @@ class QueryHistoryService {
             for (element in node) {
                 redactNode(element, secretFields)
             }
+        }
+    }
+
+    companion object {
+        private const val DEFAULT_MAX_ENTRIES = 500
+        private val fallbackInstance = QueryHistoryService()
+
+        @JvmStatic
+        fun getInstance(): QueryHistoryService {
+            return com.intellij.openapi.application.ApplicationManager.getApplication()
+                ?.getService(QueryHistoryService::class.java)
+                ?: fallbackInstance
         }
     }
 }

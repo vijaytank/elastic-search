@@ -8,9 +8,12 @@ import app.elastic.esplugin.core.TlsConfig
 import app.elastic.esplugin.settings.PasswordSafeService
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
+import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.FormBuilder
-import javax.swing.*
+import java.awt.CardLayout
+import java.awt.Dimension
 import java.awt.event.ItemEvent
+import javax.swing.*
 
 /**
  * Dialog for adding or editing an Elasticsearch connection profile.
@@ -38,10 +41,9 @@ class ConnectionDialog(
     private val readOnlyCheck = JCheckBox("Read-only")
     private val envCombo = JComboBox<EnvironmentTag>(EnvironmentTag.values())
 
-    // Auth-specific field containers for visibility toggling
-    private val basicPanel = JPanel()
-    private val apiKeyPanel = JPanel()
-    private val bearerPanel = JPanel()
+    // Auth-specific card container
+    private val authCardsLayout = CardLayout()
+    private val authCardsPanel = JPanel(authCardsLayout)
 
     private var readOnlyTooltip: String? = null
 
@@ -88,18 +90,34 @@ class ConnectionDialog(
     override fun createCenterPanel(): JComponent {
         val builder = FormBuilder()
 
-        builder.addLabeledComponent("Name:", nameField, 1, true)
-        builder.addLabeledComponent("URL(s) (one per line):", urlsField, 3, true)
-
+        builder.addLabeledComponent("Name:", nameField, 1, false)
+        val urlsScroll = JBScrollPane(urlsField).apply {
+            preferredSize = Dimension(380, 72)
+        }
+        builder.addLabeledComponent("URL(s) (one per line):", urlsScroll, 1, false)
         builder.addLabeledComponent("Auth type:", authCombo, 1, false)
-        builder.addLabeledComponent("Username:", usernameField, 1, false)
-        builder.addLabeledComponent("Password:", passwordField, 1, false)
-        builder.addLabeledComponent("API key:", apiKeyField, 1, false)
-        builder.addLabeledComponent("Bearer token:", bearerTokenField, 1, false)
 
+        val basicCard = FormBuilder()
+            .addLabeledComponent("Username:", usernameField, 1, false)
+            .addLabeledComponent("Password:", passwordField, 1, false)
+            .panel
+        val apiKeyCard = FormBuilder()
+            .addLabeledComponent("API key:", apiKeyField, 1, false)
+            .panel
+        val bearerCard = FormBuilder()
+            .addLabeledComponent("Bearer token:", bearerTokenField, 1, false)
+            .panel
+        val noneCard = JPanel()
+
+        authCardsPanel.add(noneCard, AuthType.NONE.name)
+        authCardsPanel.add(basicCard, AuthType.BASIC.name)
+        authCardsPanel.add(apiKeyCard, AuthType.API_KEY.name)
+        authCardsPanel.add(bearerCard, AuthType.BEARER.name)
+        initAuthFieldVisibility()
+
+        builder.addComponent(authCardsPanel, 1)
         builder.addLabeledComponent("Skip TLS verification:", skipVerifyCheck, 1, false)
         builder.addLabeledComponent("Custom CA cert path:", caCertPathField, 1, false)
-
         builder.addLabeledComponent("Read-only:", readOnlyCheck, 1, false)
         builder.addLabeledComponent("Environment:", envCombo, 1, false)
 
@@ -184,13 +202,10 @@ class ConnectionDialog(
     }
 
     private fun initAuthFieldVisibility() {
-        val auth = authCombo.selectedItem as AuthType
-        basicPanel.isVisible = auth == AuthType.BASIC
-        apiKeyPanel.isVisible = auth == AuthType.API_KEY
-        bearerPanel.isVisible = auth == AuthType.BEARER
-        basicPanel.revalidate()
-        apiKeyPanel.revalidate()
-        bearerPanel.revalidate()
+        val auth = authCombo.selectedItem as? AuthType ?: AuthType.NONE
+        authCardsLayout.show(authCardsPanel, auth.name)
+        authCardsPanel.revalidate()
+        authCardsPanel.repaint()
     }
 
     private fun buildReadOnlyTooltip(): String {

@@ -22,7 +22,8 @@ data class DocumentHit(
     val version: Long? = null,
     val seqNo: Long? = null,
     val primaryTerm: Long? = null,
-    val found: Boolean = true
+    val found: Boolean = true,
+    val sortValues: List<Any>? = null
 ) {
     /** Pretty-printed source JSON for display. */
     val sourcePretty: String
@@ -65,5 +66,6 @@ data class DocumentSearchParams(
     val queryString: String? = null,
     val sort: String? = null,
     val size: Int = 25,
+    val from: Int = 0,
     val searchAfter: List<Any>? = null
 )

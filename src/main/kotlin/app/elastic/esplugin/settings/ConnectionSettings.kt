@@ -42,8 +42,11 @@ class ConnectionSettings : PersistentStateComponent<Element> {
     }
 
     companion object {
+        private val fallbackInstance = ConnectionSettings()
+
         @JvmStatic
         fun getInstance(): ConnectionSettings =
-            ApplicationManager.getApplication().getService(ConnectionSettings::class.java)
+            ApplicationManager.getApplication()?.getService(ConnectionSettings::class.java)
+                ?: fallbackInstance
     }
 }

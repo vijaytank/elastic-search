@@ -64,6 +64,15 @@ data class DataStreamInfo(
 )
 
 /**
+ * Index template information from _cat/templates.
+ */
+data class TemplateInfo(
+    val name: String,
+    val indexPatterns: String,
+    val order: String
+)
+
+/**
  * Index details: settings, mappings, stats.
  */
 data class IndexDetails(

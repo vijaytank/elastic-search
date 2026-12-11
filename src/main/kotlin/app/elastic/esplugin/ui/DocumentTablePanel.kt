@@ -5,40 +5,53 @@ import app.elastic.esplugin.core.DocumentHit
 import app.elastic.esplugin.core.DocumentSearchParams
 import app.elastic.esplugin.core.DocumentSearchResult
 import app.elastic.esplugin.service.DocumentService
-import com.intellij.openapi.components.service
+import app.elastic.esplugin.service.ExplorerService
+import app.elastic.esplugin.settings.ConnectionSettings
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.progress.ProgressIndicator
+import com.intellij.openapi.progress.ProgressManager
+import com.intellij.openapi.progress.Task
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
 import com.intellij.ui.components.JBScrollPane
+import com.intellij.ui.components.JBTextField
 import com.intellij.ui.table.JBTable
-import javax.swing.*
+import com.intellij.util.ui.JBUI
+import java.awt.BorderLayout
+import java.awt.Dimension
+import java.awt.FlowLayout
+import java.awt.event.ActionListener
+import javax.swing.Box
+import javax.swing.JButton
+import javax.swing.JComboBox
+import javax.swing.JLabel
+import javax.swing.JPanel
+import javax.swing.ListSelectionModel
 import javax.swing.table.AbstractTableModel
-import java.awt.*
-import java.awt.event.*
 
 /**
  * Panel showing a paginated table of Elasticsearch documents for an index.
- *
- * Features:
- * - Table view of documents (_id, _index, and source fields)
- * - Paging controls (prev/next, page size)
- * - Sort and query_string filter input
- * - Refresh button
  */
-class DocumentTablePanel(private val project: Project, private val profile: ConnectionProfile) : JPanel() {
+@Suppress("MagicNumber")
+class DocumentTablePanel(
+    private val project: Project,
+    private val profile: ConnectionProfile
+) : JPanel() {
 
-    private val documentService = project.service<DocumentService>()
+    private val documentService: DocumentService
+        get() = DocumentService.getInstance()
 
-    private var currentIndex: String = ""
+    private var currentPage: Int = 1
     private var currentParams: DocumentSearchParams = DocumentSearchParams(index = "")
     private var lastResult: DocumentSearchResult? = null
+    private val searchAfterStack = ArrayDeque<List<Any>?>()
 
-    // UI components
     private val table: JBTable
     private val tableModel: DocumentTableModel
-    private val indexField: JTextField
-    private val queryField: JTextField
-    private val sortField: JTextField
-    private val pageSizeField: JTextField
+    private val indexCombo: JComboBox<String>
+    private val queryField: JBTextField
+    private val sortField: JBTextField
+    private val pageSizeField: JBTextField
     private val pageLabel: JLabel
     private val totalLabel: JLabel
     private val prevButton: JButton
@@ -46,116 +59,171 @@ class DocumentTablePanel(private val project: Project, private val profile: Conn
     private val refreshButton: JButton
 
     init {
-        layout = BorderLayout(5, 5)
-        border = BorderFactory.createEmptyBorder(5, 5, 5, 5)
+        layout = BorderLayout(4, 4)
+        border = JBUI.Borders.empty(4)
+        minimumSize = Dimension(220, 150)
 
-        // Top control panel
-        val controlPanel = JPanel(FlowLayout(FlowLayout.LEFT, 5, 5))
+        // Responsive 2-row control panel
+        val controlPanel = JPanel(BorderLayout(0, 4))
 
-        indexField = JTextField(15)
-        indexField.toolTipText = "Index name (e.g. my-index, logs-*)"
-        controlPanel.add(JLabel("Index:"))
-        controlPanel.add(indexField)
+        val row1 = JPanel(BorderLayout(6, 0))
+        indexCombo = JComboBox<String>().apply {
+            isEditable = true
+            toolTipText = "Index name or pattern (e.g. my-index, logs-*)"
+            minimumSize = Dimension(120, 28)
+        }
+        queryField = JBTextField().apply {
+            emptyText.text = "query_string (e.g. status:error)"
+            toolTipText = "Elasticsearch query_string filter"
+        }
+        refreshButton = JButton("Search")
 
-        queryField = JTextField(20)
-        queryField.toolTipText = "Query string (e.g. status:error AND level:WARN)"
-        controlPanel.add(JLabel("Query:"))
-        controlPanel.add(queryField)
+        val indexBox = JPanel(BorderLayout(4, 0)).apply {
+            add(JLabel("Index:"), BorderLayout.WEST)
+            add(indexCombo, BorderLayout.CENTER)
+        }
+        val queryBox = JPanel(BorderLayout(4, 0)).apply {
+            add(JLabel("Query:"), BorderLayout.WEST)
+            add(queryField, BorderLayout.CENTER)
+        }
+        val fieldsRow = JPanel(java.awt.GridLayout(1, 2, 6, 0)).apply {
+            add(indexBox)
+            add(queryBox)
+        }
+        row1.add(fieldsRow, BorderLayout.CENTER)
+        row1.add(refreshButton, BorderLayout.EAST)
 
-        sortField = JTextField(15)
-        sortField.toolTipText = "Sort field (e.g. @timestamp:desc)"
-        controlPanel.add(JLabel("Sort:"))
-        controlPanel.add(sortField)
+        val row2 = JPanel(FlowLayout(FlowLayout.LEFT, 6, 0))
+        sortField = JBTextField(14).apply {
+            emptyText.text = "field:desc"
+            toolTipText = "Sort field (e.g. @timestamp:desc)"
+        }
+        val defaultSize = ApplicationManager.getApplication()
+            ?.getService(ConnectionSettings::class.java)?.defaultPageSize ?: 25
+        pageSizeField = JBTextField(defaultSize.toString(), 4)
+        row2.add(JLabel("Sort:"))
+        row2.add(sortField)
+        row2.add(JLabel("Size:"))
+        row2.add(pageSizeField)
 
-        pageSizeField = JTextField("25", 5)
-        controlPanel.add(JLabel("Page size:"))
-        controlPanel.add(pageSizeField)
-
-        refreshButton = JButton("Refresh")
-        refreshButton.addActionListener { refresh() }
-        controlPanel.add(refreshButton)
-
+        controlPanel.add(row1, BorderLayout.NORTH)
+        controlPanel.add(row2, BorderLayout.SOUTH)
         add(controlPanel, BorderLayout.NORTH)
+
+        val triggerSearch = ActionListener {
+            currentPage = 1
+            searchAfterStack.clear()
+            refresh()
+        }
+        refreshButton.addActionListener(triggerSearch)
+        queryField.addActionListener(triggerSearch)
+        sortField.addActionListener(triggerSearch)
+        pageSizeField.addActionListener(triggerSearch)
+        (indexCombo.editor.editorComponent as? javax.swing.JTextField)?.addActionListener(triggerSearch)
 
         // Table
         tableModel = DocumentTableModel()
-        table = JBTable(tableModel)
-        table.autoCreateRowSorter = true
-        val scrollPane = JBScrollPane(table)
-        add(scrollPane, BorderLayout.CENTER)
+        table = JBTable(tableModel).apply {
+            autoCreateRowSorter = true
+            emptyText.text = "Select an index and click Search"
+        }
+        add(JBScrollPane(table), BorderLayout.CENTER)
 
         // Bottom paging panel
-        val pagingPanel = JPanel(FlowLayout(FlowLayout.LEFT, 5, 5))
-
-        prevButton = JButton("Previous")
-        prevButton.addActionListener { previousPage() }
-        prevButton.isEnabled = false
-        pagingPanel.add(prevButton)
-
+        val pagingPanel = JPanel(FlowLayout(FlowLayout.LEFT, 6, 2))
+        prevButton = JButton("Previous").apply {
+            isEnabled = false
+            addActionListener { previousPage() }
+        }
         pageLabel = JLabel("Page 1")
-        pagingPanel.add(pageLabel)
-
-        nextButton = JButton("Next")
-        nextButton.addActionListener { nextPage() }
-        nextButton.isEnabled = false
-        pagingPanel.add(nextButton)
-
+        nextButton = JButton("Next").apply {
+            isEnabled = false
+            addActionListener { nextPage() }
+        }
         totalLabel = JLabel("Total: 0")
+        pagingPanel.add(prevButton)
+        pagingPanel.add(pageLabel)
+        pagingPanel.add(nextButton)
+        pagingPanel.add(Box.createHorizontalStrut(8))
         pagingPanel.add(totalLabel)
-
-        pagingPanel.add(Box.createHorizontalGlue())
-
-        val docsLabel = JLabel("Documents")
-        pagingPanel.add(docsLabel)
-
         add(pagingPanel, BorderLayout.SOUTH)
+
+        populateIndicesFromCache()
+    }
+
+    private fun populateIndicesFromCache() {
+        val data = ExplorerService.getInstance().getCachedClusterData(profile.id) ?: return
+        val hideSystem = ApplicationManager.getApplication()
+            ?.getService(ConnectionSettings::class.java)?.hideSystemIndices ?: true
+        val indices = data.indices
+            .map { it.index }
+            .filter { !hideSystem || !it.startsWith(".") }
+
+        indexCombo.removeAllItems()
+        indices.forEach { indexCombo.addItem(it) }
+        if (indices.isNotEmpty()) {
+            indexCombo.selectedIndex = 0
+            setIndex(indices.first())
+        }
     }
 
     /** Set the index to search and refresh. */
     fun setIndex(index: String) {
-        indexField.text = index
-        currentIndex = index
-        currentParams = DocumentSearchParams(index = index, size = pageSizeField.text.toIntOrNull() ?: 25)
+        indexCombo.selectedItem = index
+        currentPage = 1
+        searchAfterStack.clear()
+        val pageSize = pageSizeField.text.toIntOrNull()?.coerceIn(1, 1000) ?: 25
+        currentParams = DocumentSearchParams(index = index, size = pageSize)
         refresh()
     }
 
-    private fun refresh() {
-        val index = indexField.text.trim()
+    /** Returns the currently entered or selected index name. */
+    fun getCurrentIndex(): String {
+        val raw = indexCombo.editor.item?.toString() ?: indexCombo.selectedItem?.toString() ?: ""
+        return raw.trim()
+    }
+
+    fun refresh() {
+        val index = getCurrentIndex()
         if (index.isEmpty()) {
-            Messages.showWarningDialog(project, "Please enter an index name", "Missing Index")
+            Messages.showWarningDialog(project, "Please select or enter an index name.", "Missing Index")
             return
         }
 
-        val pageSize = pageSizeField.text.trim().toIntOrNull() ?: 25
+        val pageSize = pageSizeField.text.trim().toIntOrNull()?.coerceIn(1, 1000) ?: 25
+        val fromOffset = (currentPage - 1) * pageSize
+        val useSearchAfter = currentParams.searchAfter != null
+
         currentParams = DocumentSearchParams(
             index = index,
             queryString = queryField.text.trim().takeIf { it.isNotEmpty() },
             sort = sortField.text.trim().takeIf { it.isNotEmpty() },
-            size = pageSize
+            size = pageSize,
+            from = if (useSearchAfter) 0 else fromOffset,
+            searchAfter = currentParams.searchAfter
         )
 
-        // Run search in background
-        com.intellij.openapi.progress.ProgressManager.getInstance().run(
-            object : com.intellij.openapi.progress.Task.Backgroundable(project, "Searching documents", false) {
-                override fun run(indicator: com.intellij.openapi.progress.ProgressIndicator) {
+        ProgressManager.getInstance().run(
+            object : Task.Backgroundable(project, "Searching '$index'", true) {
+                override fun run(indicator: ProgressIndicator) {
                     try {
                         val result = documentService.searchDocuments(profile, currentParams, indicator)
                         lastResult = result
 
-                        // Update UI on EDT
-                        javax.swing.SwingUtilities.invokeLater {
+                        ApplicationManager.getApplication().invokeLater {
                             tableModel.setHits(result.hits)
-                            pageLabel.text = "Page ${(currentParams.searchAfter?.size ?: 0) / pageSize + 1}"
-                            totalLabel.text = "Total: ${result.total}"
-                            prevButton.isEnabled = currentParams.searchAfter != null && currentParams.searchAfter!!.isNotEmpty()
-                            nextButton.isEnabled = result.hasMore
+                            pageLabel.text = "Page $currentPage"
+                            totalLabel.text = "Total: ${result.total} (${result.took} ms)"
+                            prevButton.isEnabled = currentPage > 1
+                            val shownSoFar = (currentPage - 1).toLong() * pageSize + result.hits.size
+                            nextButton.isEnabled = result.hits.isNotEmpty() && shownSoFar < result.total
                         }
                     } catch (e: Exception) {
-                        javax.swing.SwingUtilities.invokeLater {
+                        ApplicationManager.getApplication().invokeLater {
                             Messages.showErrorDialog(
                                 project,
-                                e.message ?: e::class.simpleName,
-                                "Search failed"
+                                e.message ?: e::class.simpleName ?: "Search failed",
+                                "Search Failed"
                             )
                         }
                     }
@@ -165,29 +233,42 @@ class DocumentTablePanel(private val project: Project, private val profile: Conn
     }
 
     private fun previousPage() {
-        // For simplicity with search_after, we can't go backward easily without PIT.
-        // For now, just reset to page 1.
-        currentParams = currentParams.copy(searchAfter = null)
+        if (currentPage <= 1) return
+        currentPage--
+        val prevSearchAfter = if (searchAfterStack.isNotEmpty()) searchAfterStack.removeLast() else null
+        currentParams = currentParams.copy(searchAfter = prevSearchAfter)
         refresh()
     }
 
     private fun nextPage() {
-        val lastHit = currentResult?.hits?.lastOrNull() ?: return
-        val sortValues = mutableListOf<Any>()
-        // Use _seq_no and _primary_term as search_after values if available
-        lastHit.seqNo?.let { sortValues.add(it) }
-        lastHit.primaryTerm?.let { sortValues.add(it) }
-        if (sortValues.isNotEmpty()) {
+        val pageSize = currentParams.size
+        val nextFrom = currentPage * pageSize
+        if (nextFrom >= 10_000) {
+            val sortValues = lastResult?.hits?.lastOrNull()?.sortValues
+            if (sortValues.isNullOrEmpty()) {
+                Messages.showWarningDialog(
+                    project,
+                    "Deep paging beyond 10,000 documents requires a Sort field (e.g. _doc:asc or @timestamp:desc).",
+                    "Sort Required for Deep Paging"
+                )
+                return
+            }
+            searchAfterStack.addLast(currentParams.searchAfter)
             currentParams = currentParams.copy(searchAfter = sortValues)
-            refresh()
+        } else {
+            searchAfterStack.addLast(null)
+            currentParams = currentParams.copy(searchAfter = null)
         }
+        currentPage++
+        refresh()
     }
 
     /** Get the currently selected document hit. */
     fun getSelectedHit(): DocumentHit? {
-        val row = table.selectedRow
-        if (row < 0) return null
-        return tableModel.hits.getOrNull(row)
+        val viewRow = table.selectedRow
+        if (viewRow < 0) return null
+        val modelRow = table.convertRowIndexToModel(viewRow)
+        return tableModel.hits.getOrNull(modelRow)
     }
 
     /** Returns the last search result, or null if none has been fetched. */
@@ -198,10 +279,6 @@ class DocumentTablePanel(private val project: Project, private val profile: Conn
     val tableSelectionModel: ListSelectionModel
         get() = table.selectionModel
 
-    /**
-     * Table model for document hits.
-     * Shows _id and a preview of _source.
-     */
     private inner class DocumentTableModel : AbstractTableModel() {
         val hits: MutableList<DocumentHit> = mutableListOf()
 

@@ -1,55 +1,62 @@
 package app.elastic.esplugin.ui
 
-import app.elastic.esplugin.core.ConnectionProfile
 import app.elastic.esplugin.core.ConnectionService
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.wm.ToolWindow
 import com.intellij.openapi.wm.ToolWindowFactory
-import com.intellij.ui.content.Content
+import com.intellij.openapi.wm.ToolWindowManager
 import com.intellij.ui.content.ContentFactory
 import com.intellij.util.ui.JBUI
-import javax.swing.*
-import java.awt.*
-import java.awt.event.*
+import java.awt.BorderLayout
+import javax.swing.JLabel
+import javax.swing.JPanel
+import javax.swing.SwingConstants
 
 /**
  * Tool window factory for the Query History panel.
- *
- * Displays query history entries for the active connection, with search, rerun, copy, and clear.
- * Reacts to active connection changes.
  */
+@Suppress("MagicNumber")
 class QueryHistoryToolWindowFactory : ToolWindowFactory {
 
     private lateinit var project: Project
-    private lateinit var content: Content
     private lateinit var holderPanel: JPanel
 
     override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
         this.project = project
 
         holderPanel = JPanel(BorderLayout())
-        holderPanel.border = JBUI.Borders.empty(5)
+        holderPanel.border = JBUI.Borders.empty(4)
 
-        content = ContentFactory.getInstance().createContent(holderPanel, "Query History", false)
+        val content = ContentFactory.getInstance().createContent(holderPanel, "Query History", false)
         toolWindow.contentManager.addContent(content)
 
         refreshContent()
 
-        ConnectionService.getInstance().addActiveProfileListener {
-            refreshContent()
+        val listener: () -> Unit = {
+            ApplicationManager.getApplication().invokeLater { refreshContent() }
+        }
+        ConnectionService.getInstance().addActiveProfileListener(listener)
+        Disposer.register(content) {
+            ConnectionService.getInstance().removeActiveProfileListener(listener)
         }
     }
 
     private fun refreshContent() {
-        val profile: ConnectionProfile? = ConnectionService.getInstance().activeProfile
+        val profile = ConnectionService.getInstance().activeProfile
 
         val newPanel: JPanel = if (profile == null) {
-            val panel = JPanel(BorderLayout())
-            panel.border = javax.swing.BorderFactory.createEmptyBorder(10, 10, 10, 10)
-            val label = JLabel("No active connection. Please select a connection from the Connections tool window.")
-            label.horizontalAlignment = SwingConstants.CENTER
-            panel.add(label, BorderLayout.CENTER)
-            panel
+            JPanel(BorderLayout()).apply {
+                border = JBUI.Borders.empty(10)
+                add(
+                    JLabel(
+                        "No active connection. Select a connection in the Connections tool window.",
+                        SwingConstants.CENTER
+                    ),
+                    BorderLayout.CENTER
+                )
+            }
         } else {
             QueryHistoryPanel(project, profile)
         }
@@ -65,9 +72,8 @@ class QueryHistoryToolWindowFactory : ToolWindowFactory {
 
         /** Show the query history tool window for a project. */
         fun show(project: Project) {
-            val toolWindow = com.intellij.openapi.wm.ToolWindowManager.getInstance(project)
-                .getToolWindow(TOOL_WINDOW_ID)
-            toolWindow?.isAvailable = true
+            val toolWindow = ToolWindowManager.getInstance(project).getToolWindow(TOOL_WINDOW_ID)
+            toolWindow?.show(null)
         }
     }
 }

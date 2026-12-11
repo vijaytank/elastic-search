@@ -79,6 +79,9 @@
         <!-- Inspection tools -->
         <inspectionToolProvider implementation="app.elastic.esplugin.editor.EsInspectionToolProvider"/>
 
+        <!-- Editor banner for .es files -->
+        <editorNotificationProvider implementation="app.elastic.esplugin.editor.EsEditorNotificationProvider"/>
+
         <!-- Settings -->
         <configurable provider="app.elastic.esplugin.settings.ConnectionSettingsConfigurable" id="elasticsearch.settings" />
 
@@ -89,21 +92,12 @@
         <applicationService serviceImplementation="app.elastic.esplugin.service.DocumentService"/>
         <applicationService serviceImplementation="app.elastic.esplugin.service.ExplorerService"/>
         <applicationService serviceImplementation="app.elastic.esplugin.core.QueryHistoryService"/>
-        <applicationService serviceImplementation="app.elastic.esplugin.core.ClientFactory"/>
-    </extensions>
+        <applicationService serviceImplementation="app.elastic.esplugin.settings.ConnectionSettings"/>
 
-    <!-- Application-level services (legacy) -->
-    <application-components>
-        <component>
-            <implementation-class>app.elastic.esplugin.core.ConnectionService</implementation-class>
-        </component>
-        <component>
-            <implementation-class>app.elastic.esplugin.settings.PasswordSafeService</implementation-class>
-        </component>
-        <component>
-            <implementation-class>app.elastic.esplugin.core.VersionDetector</implementation-class>
-        </component>
-    </application-components>
+        <!-- Notification groups -->
+        <notificationGroup id="Elasticsearch.Connection" displayType="BALLOON"/>
+        <notificationGroup id="Elasticsearch Client" displayType="BALLOON"/>
+    </extensions>
 
     <!-- Actions -->
     <actions>
