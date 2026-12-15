@@ -1,0 +1,17 @@
+<svg width="40" height="40" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <rect x="2" y="2" width="36" height="36" rx="8" fill="url(#bg_grad_dark)"/>
+    <!-- Three stacked index/shard bars -->
+    <rect x="8" y="10" width="16" height="3.5" rx="1.75" fill="#F8FAFC"/>
+    <rect x="8" y="16" width="12" height="3.5" rx="1.75" fill="#4FD1C5"/>
+    <rect x="8" y="22" width="14" height="3.5" rx="1.75" fill="#F6AD55"/>
+    <!-- Magnifying glass (search) -->
+    <circle cx="25.5" cy="24.5" r="5.5" stroke="#F8FAFC" stroke-width="2.75" fill="#0F172A" fill-opacity="0.4"/>
+    <path d="M29.6 28.6L33.5 32.5" stroke="#F8FAFC" stroke-width="2.75" stroke-linecap="round"/>
+    <defs>
+        <linearGradient id="bg_grad_dark" x1="2" y1="2" x2="38" y2="38" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#1E3A8A"/>
+            <stop offset="0.55" stop-color="#0E7490"/>
+            <stop offset="1" stop-color="#0D9488"/>
+        </linearGradient>
+    </defs>
+</svg>
