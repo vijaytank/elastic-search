@@ -1,6 +1,7 @@
 .gradle
 .idea
 .intellijPlatform
+Document/
 build
 *.iml
 .DS_Store

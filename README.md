@@ -1,105 +1,137 @@
-# Elasticsearch Plugin
+# Elastic & OpenSearch Studio
 
-IntelliJ IDEA plugin for Elasticsearch: connect to clusters, browse indices, run queries, edit documents, and manage mappings without leaving the IDE.
+IntelliJ IDEA plugin for **Elasticsearch**, **OpenSearch**, **Amazon OpenSearch Serverless**, and **Kibana**: connect to clusters, browse indices, run queries, edit documents, and manage mappings — without leaving the IDE.
 
-Built per [DEVELOPMENT_PLAN.md](./Document/DEVELOPMENT_PLAN.md).
+[![CI](https://github.com/vijaytank/elastic-search/actions/workflows/ci.yml/badge.svg)](https://github.com/vijaytank/elastic-search/actions/workflows/ci.yml)
 
-## Overview
+## Features
 
-This repository implements an IntelliJ Platform plugin for Elasticsearch 7.17, 8.x, and 9.x.
+### Connections
+- Multiple connection profiles with environment tags (Dev / Stage / Prod)
+- Auth: None, Basic, API Key, Bearer token, AWS SigV4 (`es` and `aoss` services)
+- TLS: custom CA certificate or skip-verification for self-signed certs
+- **SSH tunnel** via OpenSSH port forwarding
+- **Elastic Cloud ID** quick connect
+- Engine auto-detection: Elasticsearch 5–9, OpenSearch 1–2, OpenSearch Serverless, Kibana
+- **Read-only mode** per connection — allowlist-based, fail-closed; Prod connections default to read-only
 
-## Plugin structure
+### Cluster Explorer
+- Tree view: indices, aliases, data streams, templates, nodes (version, heap, CPU, roles)
+- Cluster health with color-coded status
+- Index details: settings, mappings, stats
+- Index operations: create, delete, open, close, refresh, flush, clear cache, reindex (with progress), alias management, copy index
 
-```
-.
-├── .run/                   Predefined Run/Debug Configurations
-├── gradle
-│   ├── wrapper/            Gradle Wrapper
-│   └── libs.versions.toml  Version catalog
-├── src                     Plugin sources
-│   ├── main
-│   │   ├── kotlin/         Kotlin production sources
-│   │   │   └── app/elastic/esplugin/
-│   │   │       ├── core/        # client factory, connection mgr, version detection, DTOs
-│   │   │       ├── service/     # project/app services
-│   │   │       ├── ui/          # tool window, dialogs, renderers
-│   │   │       ├── editor/      # file type, language, completion, run config
-│   │   │       ├── actions/     # IDE actions, gutter, intentions
-│   │   │       ├── settings/    # configurable, state, PasswordSafe wrapper
-│   │   │       └── util/        # JSON, background, notifications
-│   │   └── resources/      Plugin resources
-│   │       └── META-INF/   Plugin configuration file and logo
-│   └── test/               Unit tests (JUnit 5, MockK, MockWebServer)
-├── .gitignore              Git ignoring rules
-├── build.gradle.kts        Gradle build configuration
-├── gradle.properties       Gradle configuration properties
-├── gradlew                 *nix Gradle Wrapper script
-├── gradlew.bat             Windows Gradle Wrapper script
-├── README.md               This file
-└── settings.gradle.kts     Gradle project settings
-```
+### Query Editor
+- `.es` files with REST-style requests (`GET /index/_search { ... }`), multiple requests per file separated by `###`
+- Syntax highlighting, JSON validation inspection
+- Completion: DSL keywords, endpoints, field names from cached mappings (with field types), Painless script keywords
+- Quick Documentation (Ctrl+Q) for endpoints and DSL keywords
+- Run via gutter icon or `Ctrl+Enter`, cancellable, per-file connection selector
 
-## Plugin metadata
+### Results & Documents
+- Response viewer: pretty JSON, tree, raw, headers, status/time/size
+- Document browser: paged table with sort, `query_string` and **KQL** filters, `search_after` deep paging beyond 10k docs
+- Document CRUD with optimistic concurrency (`if_seq_no`/`if_primary_term`) and inline cell editing
+- Export to JSON/CSV; import from NDJSON, CSV, JSON, and NDJSON dump (streamed `_bulk`)
+- **ES|QL / SQL console** with tabular results and cursor paging (ES|QL requires ES 8.11+)
 
-| Field | Value |
+### Productivity
+- Saved queries & favorites with folders, `{{var}}` environments, JSON import/export
+- Query history per connection: searchable, rerun, secrets redacted
+- Index templates, component templates, ILM policies, and ingest pipelines viewer/editor
+
+## Supported versions
+
+| Server | Versions |
 |---|---|
-| Plugin ID | `io.github.elasticsearch-plugin` |
-| Name | Elasticsearch Client |
-| Vendor | Community |
-| Minimum IDE build | 2024.2 |
-| Group | `app.elastic` |
-| Version | 1.0.0-SNAPSHOT |
+| Elasticsearch | 7.17, 8.x, 9.x |
+| OpenSearch | 1.x, 2.x |
+| Amazon OpenSearch Serverless | Supported (SigV4 `aoss`) |
+| Kibana | Connection via engine type |
+| IntelliJ IDEA | 2024.2 or later (Community & Ultimate) |
 
-See `plugin.xml` for the full manifest.
+## Installation
 
-## Build script
+### From JetBrains Marketplace
+1. Open **Settings → Plugins → Marketplace**
+2. Search for **Elastic & OpenSearch Studio**
+3. Click **Install** and restart the IDE
 
-The `build.gradle.kts` applies three Gradle plugins:
+### From disk
+1. Download the latest ZIP from [Releases](https://github.com/vijaytank/elastic-search/releases)
+2. **Settings → Plugins → ⚙️ → Install Plugin from Disk**
+3. Restart the IDE
 
-| Plugin | Description |
-|---|---|
-| `org.jetbrains.kotlin.jvm` | Adds Kotlin support |
-| `org.jetbrains.changelog` | Simplifies patching CHANGELOG.md |
-| `org.jetbrains.intellij.platform` | IntelliJ Platform Gradle Plugin |
+## Getting started
 
-The `intellijPlatform` dependencies block selects the IDE to compile against:
+1. Open the **Elastic & OpenSearch Studio** tool window (left sidebar)
+2. Click **Add** and fill in the connection details (URL, auth, TLS, environment)
+3. Click **Test** to verify, then **OK**
+4. Browse the cluster tree, or create a `.es` file and run your first request:
 
-```kotlin
-intellijIdea("2024.2")
+```es
+GET /products/_search
+{
+  "query": { "match": { "title": "elasticsearch" } }
+}
 ```
 
-Dependencies include `elasticsearch-java`, `jackson-databind`, `kotlinx-coroutines-core`, plus test libraries.
+5. Press `Ctrl+Enter` (or click the gutter icon) to run the request at the caret.
 
-## Building and running
+See the [User Guide](docs/USER_GUIDE.md) for the full walkthrough, including read-only mode, KQL filters, ES|QL/SQL, import/export, and SSH/AWS connections.
 
-| Task | Description |
+## Security notes
+
+- Credentials are stored in the IDE's [PasswordSafe](https://plugins.jetbrains.com/docs/intellij/passwords.html) — never in plain-text XML state.
+- Read-only mode is a **client-side safety net, not a security boundary**. For real enforcement, use a read-only Elasticsearch role or API key. See [ADR-001](docs/DECISIONS.md) for details.
+
+## Development
+
+### Prerequisites
+- JDK 17+
+- IntelliJ IDEA 2024.2+ (for development)
+- Gradle 8.5+ (via wrapper)
+
+### Common tasks
+
+| Command | Description |
 |---|---|
 | `./gradlew build` | Compile, test, and assemble the plugin |
-| `./gradlew runIde` | Launch sandbox IDE with the plugin |
-| `./gradlew check` | Run ktlint, detekt, and tests |
-| `./gradlew verifyPlugin` | Plugin compatibility verification |
+| `./gradlew test` | Run unit tests (JUnit 5, MockK, MockWebServer) |
+| `./gradlew detekt` | Static analysis |
+| `./gradlew verifyPlugin` | IntelliJ Plugin Verifier compatibility check |
+| `./gradlew runIde` | Launch a sandbox IDE with the plugin installed |
 
-## Plugin configuration file
+Predefined Run/Debug configurations are in [.run](.run/).
 
-The plugin configuration file is `plugin.xml` located in `src/main/resources/META-INF`. It provides the plugin ID, name, vendor, dependencies, and extensions.
+### Project structure
 
-## Predefined Run/Debug configurations
+```
+src/main/kotlin/app/elastic/esplugin/
+├── core/        # Client factory, connection service, version detection, RequestExecutor, RequestGuard
+├── service/     # Document, explorer, index ops, bulk, tabular query services
+├── ui/          # Tool windows, dialogs, renderers
+├── editor/      # .es file type, completion, inspections, response viewer, quick docs
+├── actions/     # IDE actions (run request, test connection, select connection)
+├── settings/    # Settings configurable, state, PasswordSafe wrapper
+└── util/        # JSON, background, notifications
+```
 
-Within the `.run` directory:
+Architecture highlights:
+- **Single choke point** — all outbound HTTP goes through `RequestExecutor`, which enforces the read-only guard before any network I/O.
+- **Secrets** — stored via IntelliJ PasswordSafe; history entries redact auth headers.
+- **Threading** — all Elasticsearch calls run off the EDT and honor cancellation.
 
-| Configuration name | Description |
-|---|---|
-| Run IDE with Plugin | Runs `:runIde` — launches sandbox IDE with the plugin |
-| Run Tests | Runs `:check` — lints and runs tests |
-| Run Verifications | Runs `:verifyPlugin` — compatibility check |
+## Documentation
+
+- [User Guide](docs/USER_GUIDE.md) — features, workflows, troubleshooting
+- [Architecture Decisions](docs/DECISIONS.md) — design rationale (ADRs)
+- [Changelog](CHANGELOG.md) — release notes
+
+## Contributing
+
+Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow, code style, and testing guidelines.
 
 ## License
 
-Free plugin. Not an official Elastic product.
-
-## Useful links
-
-- [IntelliJ Platform SDK Plugin SDK](https://plugins.jetbrains.com/docs/intellij)
-- [IntelliJ Platform Gradle Plugin Documentation](https://plugins.jetbrains.com/docs/intellij/tools-intellij-platform-gradle-plugin.html)
-- [Development Plan](./Document/DEVELOPMENT_PLAN.md)
-- [JetBrains Marketplace Quality Guidelines](https://plugins.jetbrains.com/docs/marketplace/quality-guidelines.html)
+This plugin is free software, licensed under the [MIT License](LICENSE). Not an official Elastic or Amazon product.
