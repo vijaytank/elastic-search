@@ -5,7 +5,7 @@
 
     <!-- Public plugin name should be written in Title Case.
      Guidelines: https://plugins.jetbrains.com/docs/intellij/plugin-configuration-file.html -->
-    <name>Elasticsearch Client</name>
+    <name>Elastic &amp; OpenSearch Studio</name>
 
     <!-- A displayed Vendor name or Organization ID displayed on the Plugins Page. -->
     <vendor>Community</vendor>
@@ -13,23 +13,48 @@
     <!-- Description of the plugin displayed on the Plugin Page and IDE Plugin Manager.
          Guidelines: https://plugins.jetbrains.com/docs/intellij/plugin-configuration-file.html -->
     <description><![CDATA[
-        IntelliJ plugin for Elasticsearch: connect to clusters, browse indices, run queries, edit documents, and manage mappings without leaving the IDE.
-        
-        <h3>Features</h3>
+        Connect to Elasticsearch, OpenSearch, Amazon OpenSearch Serverless, and Kibana from IntelliJ IDEA: browse indices, run queries, edit documents, and manage mappings without leaving the IDE.
+
+        <h3>Connections</h3>
         <ul>
-        <li><b>Connection Manager</b> — Multiple profiles, BASIC/API Key/Bearer auth, TLS with custom CA, skip-verify</li>
-        <li><b>Cluster Explorer</b> — Tree view of indices, aliases, data streams, templates with health status</li>
-        <li><b>Query Editor</b> — `.es` files with syntax highlighting, completion, gutter run (Ctrl+Enter)</li>
-        <li><b>Response Viewer</b> — JSON tree + raw, copy, export, status/time/size</li>
-        <li><b>Document Browser</b> — Paged table with sort, query_string filter, search_after paging</li>
-        <li><b>Document CRUD</b> — View/edit JSON with validation, optimistic concurrency, create/delete with confirm</li>
-        <li><b>Query History</b> — Per-connection, searchable, rerun, copy, clear; secrets redacted</li>
-        <li><b>Read-Only Mode</b> — Allowlist-based, fail-closed; PROD connections default to read-only</li>
-        <li><b>Export</b> — Results to JSON/CSV</li>
+        <li>Multiple profiles with Dev / Stage / Prod tags</li>
+        <li>Auth: Basic, API Key, Bearer, AWS SigV4 (es / aoss)</li>
+        <li>TLS with custom CA or skip-verify; SSH tunneling; Elastic Cloud ID</li>
+        <li>Engine auto-detection: Elasticsearch 5&ndash;9, OpenSearch 1&ndash;2, Serverless, Kibana</li>
+        <li><b>Read-only mode</b> per connection &mdash; allowlist-based, fail-closed; Prod defaults to read-only</li>
         </ul>
-        
-        <h3>Supported Elasticsearch Versions</h3>
-        7.17, 8.x, 9.x
+
+        <h3>Cluster Explorer</h3>
+        <ul>
+        <li>Indices, aliases, data streams, templates, and nodes with health status</li>
+        <li>Index settings, mappings, and stats</li>
+        <li>Create, delete, open, close, refresh, flush, reindex, alias management, Copy Index</li>
+        <li>Index templates, component templates, ILM policies, ingest pipelines</li>
+        </ul>
+
+        <h3>Query Editor</h3>
+        <ul>
+        <li>REST-style <code>.es</code> files with syntax highlighting and JSON validation</li>
+        <li>Completion for DSL keywords, endpoints, mapping field names, and Painless</li>
+        <li>Quick Documentation (Ctrl+Q); run via gutter icon or Ctrl+Enter</li>
+        <li>Response viewer: Pretty JSON / Tree / Raw with status, time, and size</li>
+        </ul>
+
+        <h3>Documents</h3>
+        <ul>
+        <li>Paged table with sort, query_string and KQL filters, search_after deep paging</li>
+        <li>CRUD with optimistic concurrency and inline cell editing</li>
+        <li>Export JSON/CSV; streamed import from NDJSON, CSV, JSON, and dump</li>
+        </ul>
+
+        <h3>Productivity</h3>
+        <ul>
+        <li>ES|QL and SQL console with tabular results (ES|QL requires 8.11+)</li>
+        <li>Saved queries and favorites with folders and {{var}} environments</li>
+        <li>Per-connection query history with search and rerun; secrets redacted</li>
+        </ul>
+
+        <p>Compatible with Elasticsearch 7.17 / 8.x / 9.x, OpenSearch 1.x / 2.x, and IntelliJ IDEA 2024.2+.</p>
     ]]></description>
 
     <!-- Product and plugin compatibility requirements.
@@ -39,17 +64,21 @@
     <!-- Version and change notes -->
     <version>1.0.0</version>
     <change-notes><![CDATA[
-        <h3>1.0.0 - Initial MVP Release</h3>
+        <h3>1.0.0 &mdash; Initial Release</h3>
         <ul>
-        <li>Connection manager with BASIC, API Key, Bearer auth and TLS support</li>
-        <li>Cluster explorer with indices, aliases, data streams, templates</li>
-        <li>Query editor (.es files) with syntax highlighting, completion, gutter run</li>
-        <li>Response viewer with JSON tree, raw view, copy, export</li>
-        <li>Document browser with paging, sorting, query_string filtering</li>
-        <li>Document CRUD with optimistic concurrency control</li>
-        <li>Query history with search, rerun, copy, clear</li>
-        <li>Read-only mode per connection (allowlist-based, fail-closed)</li>
-        <li>Export results to JSON/CSV</li>
+        <li>Connections: Basic / API Key / Bearer / AWS SigV4 auth, TLS with custom CA, SSH tunneling, Elastic Cloud ID, and engine auto-detection for Elasticsearch, OpenSearch, OpenSearch Serverless, and Kibana</li>
+        <li>Read-only mode per connection: allowlist-based and fail-closed; Prod connections default to read-only</li>
+        <li>Cluster explorer: indices, aliases, data streams, templates, and nodes with health status</li>
+        <li>Index operations: create, delete, open, close, refresh, flush, reindex, aliases, and Copy Index</li>
+        <li>Index templates, component templates, ILM policies, and ingest pipelines</li>
+        <li>Query editor for REST-style .es files with completion, JSON validation, Quick Documentation, and Ctrl+Enter execution</li>
+        <li>Response viewer with Pretty JSON / Tree / Raw tabs</li>
+        <li>Document browser with paging, sorting, query_string and KQL filters, and search_after deep paging</li>
+        <li>Document CRUD with optimistic concurrency and inline cell editing</li>
+        <li>Export to JSON/CSV and streamed import from NDJSON, CSV, JSON, and dump</li>
+        <li>ES|QL and SQL console with tabular results and cursor paging</li>
+        <li>Saved queries and favorites with folders and {{var}} environments</li>
+        <li>Per-connection query history with search and rerun; secrets redacted</li>
         </ul>
     ]]></change-notes>
 

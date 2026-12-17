@@ -1,10 +1,8 @@
 package app.elastic.esplugin.editor
 
 import app.elastic.esplugin.core.ConnectionService
-import com.intellij.ide.DataManager
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.ActionPlaces
-import com.intellij.openapi.actionSystem.ex.ActionUtil
 import com.intellij.openapi.fileEditor.FileEditor
 import com.intellij.openapi.fileEditor.TextEditor
 import com.intellij.openapi.project.Project
@@ -40,15 +38,25 @@ class EsEditorNotificationProvider : EditorNotificationProvider {
                 val textEditor = fileEditor as? TextEditor
                 val action = ActionManager.getInstance().getAction("Elastic.RunRequest")
                 if (textEditor != null && action != null) {
-                    val dataContext = DataManager.getInstance().getDataContext(textEditor.editor.component)
-                    ActionUtil.invokeAction(action, dataContext, ActionPlaces.EDITOR_TOOLBAR, null, null)
+                    ActionManager.getInstance().tryToExecute(
+                        action,
+                        null,
+                        textEditor.editor.component,
+                        ActionPlaces.EDITOR_TOOLBAR,
+                        true
+                    )
                 }
             }
             panel.createActionLabel("Select Connection") {
                 val action = ActionManager.getInstance().getAction("Elastic.SelectConnection")
                 if (action != null) {
-                    val dataContext = DataManager.getInstance().getDataContext(fileEditor.component)
-                    ActionUtil.invokeAction(action, dataContext, ActionPlaces.EDITOR_TOOLBAR, null, null)
+                    ActionManager.getInstance().tryToExecute(
+                        action,
+                        null,
+                        fileEditor.component,
+                        ActionPlaces.EDITOR_TOOLBAR,
+                        true
+                    )
                 }
             }
             panel

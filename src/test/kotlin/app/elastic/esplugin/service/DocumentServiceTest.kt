@@ -97,4 +97,23 @@ class DocumentServiceTest {
             server.shutdown()
         }
     }
+
+    @Test
+    fun `getDocument URL-encodes document id to prevent path injection`() {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(200).setBody("{\"found\":false}"))
+        server.start()
+        try {
+            val profile = ConnectionProfile(
+                id = "enc-doc-1",
+                name = "local",
+                urls = listOf(server.url("/").toString().trimEnd('/'))
+            )
+            DocumentService().getDocument(profile, "products", "a/b?x=1#frag")
+            val req = server.takeRequest()
+            assertEquals("/products/_doc/a%2Fb%3Fx%3D1%23frag", req.path)
+        } finally {
+            server.shutdown()
+        }
+    }
 }

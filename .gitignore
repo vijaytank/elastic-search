@@ -1,8 +1,10 @@
 .gradle
 .idea
 .intellijPlatform
+Document/
 build
 *.iml
 .DS_Store
 out/
 bin/
+test-data/

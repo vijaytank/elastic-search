@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Elastic &amp; OpenSearch Studio — IntelliJ IDEA Plugin</title>
+  <meta name="description" content="IntelliJ IDEA plugin for Elasticsearch, OpenSearch, OpenSearch Serverless, and Kibana: browse indices, run queries, edit documents, and manage mappings without leaving the IDE.">
+  <style>
+    :root {
+      --bg: #0d1117;
+      --bg-card: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #00bfb3;
+      --accent-soft: rgba(0, 191, 179, 0.12);
+      --accent2: #f5c518;
+      --radius: 12px;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .container { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+
+    /* Nav */
+    nav {
+      position: sticky; top: 0; z-index: 10;
+      background: rgba(13, 17, 23, 0.85);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+    }
+    nav .container { display: flex; align-items: center; justify-content: space-between; height: 60px; }
+    .brand { font-weight: 700; font-size: 1.05rem; color: var(--text); display: flex; align-items: center; gap: 8px; }
+    .brand:hover { text-decoration: none; }
+    .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+    nav ul { display: flex; gap: 24px; list-style: none; }
+    nav ul a { color: var(--text-muted); font-size: 0.95rem; }
+    nav ul a:hover { color: var(--text); text-decoration: none; }
+
+    /* Hero */
+    .hero { padding: 96px 0 72px; text-align: center; position: relative; overflow: hidden; }
+    .hero::before {
+      content: ""; position: absolute; inset: 0;
+      background:
+        radial-gradient(600px 300px at 20% 0%, rgba(0, 191, 179, 0.15), transparent),
+        radial-gradient(600px 300px at 80% 10%, rgba(245, 197, 24, 0.08), transparent);
+      pointer-events: none;
+    }
+    .hero .container { position: relative; }
+    .badge {
+      display: inline-block; padding: 4px 14px; border-radius: 999px;
+      background: var(--accent-soft); color: var(--accent);
+      font-size: 0.85rem; font-weight: 600; margin-bottom: 20px;
+      border: 1px solid rgba(0, 191, 179, 0.3);
+    }
+    .hero h1 { font-size: clamp(2.2rem, 5vw, 3.4rem); line-height: 1.15; margin-bottom: 18px; }
+    .hero h1 span { color: var(--accent); }
+    .hero p.tagline { font-size: 1.2rem; color: var(--text-muted); max-width: 720px; margin: 0 auto 32px; }
+    .cta { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      display: inline-block; padding: 12px 26px; border-radius: 8px;
+      font-weight: 600; font-size: 1rem; transition: transform 0.15s, opacity 0.15s;
+    }
+    .btn:hover { text-decoration: none; transform: translateY(-2px); }
+    .btn-primary { background: var(--accent); color: #04211f; }
+    .btn-secondary { background: var(--bg-card); color: var(--text); border: 1px solid var(--border); }
+
+    /* Sections */
+    section { padding: 64px 0; }
+    section h2 { font-size: 1.9rem; margin-bottom: 10px; text-align: center; }
+    section .section-sub { color: var(--text-muted); text-align: center; max-width: 640px; margin: 0 auto 40px; }
+
+    /* Feature cards */
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 24px;
+      transition: border-color 0.2s, transform 0.2s;
+    }
+    .card:hover { border-color: var(--accent); transform: translateY(-3px); }
+    .card .icon { font-size: 1.6rem; margin-bottom: 12px; }
+    .card h3 { font-size: 1.1rem; margin-bottom: 8px; }
+    .card p { color: var(--text-muted); font-size: 0.95rem; }
+
+    /* Install */
+    .install-box {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 28px; max-width: 760px; margin: 0 auto;
+    }
+    .install-box ol { margin: 16px 0 0 22px; color: var(--text-muted); }
+    .install-box ol li { margin-bottom: 8px; }
+    .install-box kbd {
+      background: #21262d; border: 1px solid var(--border); border-bottom-width: 2px;
+      border-radius: 5px; padding: 1px 7px; font-size: 0.85em; font-family: inherit;
+    }
+    .install-alt { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: 0.95rem; }
+
+    /* Compatibility table */
+    .compat { max-width: 640px; margin: 0 auto; border-collapse: collapse; width: 100%; }
+    .compat td, .compat th { padding: 12px 18px; border-bottom: 1px solid var(--border); text-align: left; }
+    .compat th { color: var(--text-muted); font-weight: 600; font-size: 0.9rem; }
+    .ok { color: #3fb950; font-weight: 600; }
+
+    /* Footer */
+    footer { border-top: 1px solid var(--border); padding: 32px 0; color: var(--text-muted); font-size: 0.9rem; }
+    footer .container { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+    footer a { color: var(--text-muted); }
+    footer a:hover { color: var(--text); }
+
+    @media (max-width: 640px) {
+      nav ul { display: none; }
+      .hero { padding: 64px 0 48px; }
+    }
+  </style>
+</head>
+<body>
+
+<nav>
+  <div class="container">
+    <a class="brand" href="#"><span class="dot"></span>Elastic &amp; OpenSearch Studio</a>
+    <ul>
+      <li><a href="#features">Features</a></li>
+      <li><a href="#install">Install</a></li>
+      <li><a href="#compatibility">Compatibility</a></li>
+      <li><a href="https://github.com/vijaytank/elastic-search">GitHub</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="container">
+    <span class="badge">IntelliJ IDEA Plugin</span>
+    <h1>Your clusters,<br><span>inside your IDE</span></h1>
+    <p class="tagline">
+      Connect to Elasticsearch, OpenSearch, Amazon OpenSearch Serverless, and Kibana.
+      Browse indices, run queries, edit documents, and manage mappings — without leaving IntelliJ IDEA.
+    </p>
+    <div class="cta">
+      <a class="btn btn-primary" href="#install">Install the plugin</a>
+      <a class="btn btn-secondary" href="https://github.com/vijaytank/elastic-search">View on GitHub</a>
+    </div>
+  </div>
+</header>
+
+<section id="features">
+  <div class="container">
+    <h2>Everything you work with, one tool window away</h2>
+    <p class="section-sub">Built for backend developers, QA, and DevOps who live in the IDE and switch to a browser only when they have to.</p>
+    <div class="grid">
+      <div class="card">
+        <div class="icon">🔌</div>
+        <h3>Connections that fit reality</h3>
+        <p>Basic, API Key, Bearer, and AWS SigV4 auth. TLS with custom CAs. SSH tunneling, Elastic Cloud ID, and engine auto-detection for Elasticsearch 5–9, OpenSearch, Serverless, and Kibana.</p>
+      </div>
+      <div class="card">
+        <div class="icon">🔒</div>
+        <h3>Read-only mode that means it</h3>
+        <p>Allowlist-based and fail-closed. Prod connections default to read-only, and blocked requests never reach the server. Credentials live in the IDE PasswordSafe, never on disk.</p>
+      </div>
+      <div class="card">
+        <div class="icon">🌳</div>
+        <h3>Cluster explorer</h3>
+        <p>Indices, aliases, data streams, templates, and live nodes with heap and CPU. Index settings, mappings, and stats — plus create, reindex, close, flush, and copy index from a right-click.</p>
+      </div>
+      <div class="card">
+        <div class="icon">✍️</div>
+        <h3>Query editor with brains</h3>
+        <p>REST-style <code>.es</code> files with completion for DSL keywords, mapping field names, and Painless. Quick Documentation, JSON validation, and Ctrl+Enter to run.</p>
+      </div>
+      <div class="card">
+        <div class="icon">📊</div>
+        <h3>Documents without the dance</h3>
+        <p>Paged tables with <code>query_string</code> and KQL filters, deep paging past 10k docs, inline cell editing, optimistic concurrency, and JSON/CSV export and import.</p>
+      </div>
+      <div class="card">
+        <div class="icon">⚡</div>
+        <h3>ES|QL, SQL &amp; saved queries</h3>
+        <p>A tabular ES|QL/SQL console with cursor paging, plus saved queries and favorites with folders and <code>{{var}}</code> environments. Full per-connection query history with secrets redacted.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="install" style="background: var(--bg-card); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);">
+  <div class="container">
+    <h2>Install in under a minute</h2>
+    <p class="section-sub">Requires IntelliJ IDEA 2024.2 or later (Community or Ultimate).</p>
+    <div class="install-box">
+      <ol>
+        <li>Open <strong>Settings → Plugins → Marketplace</strong></li>
+        <li>Search for <strong>Elastic &amp; OpenSearch Studio</strong></li>
+        <li>Click <strong>Install</strong> and restart the IDE</li>
+        <li>Open the tool window, click <strong>Add</strong>, and connect to your cluster</li>
+        <li>Create a <code>.es</code> file and press <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to run your first query</li>
+      </ol>
+      <p class="install-alt">
+        Prefer a manual install? Download the latest ZIP from
+        <a href="https://github.com/vijaytank/elastic-search/releases">GitHub Releases</a>
+        and use <strong>Settings → Plugins → ⚙️ → Install Plugin from Disk</strong>.
+      </p>
+    </div>
+  </div>
+</section>
+
+<section id="compatibility">
+  <div class="container">
+    <h2>Compatibility</h2>
+    <p class="section-sub">Feature gating is automatic — capabilities appear based on your server's version.</p>
+    <table class="compat">
+      <tr><th>Server</th><th>Status</th></tr>
+      <tr><td>Elasticsearch 7.17 / 8.x / 9.x</td><td class="ok">✓ Supported</td></tr>
+      <tr><td>OpenSearch 1.x / 2.x</td><td class="ok">✓ Supported</td></tr>
+      <tr><td>Amazon OpenSearch Serverless</td><td class="ok">✓ Supported (SigV4 aoss)</td></tr>
+      <tr><td>Kibana</td><td class="ok">✓ Connection supported</td></tr>
+      <tr><td>IntelliJ IDEA</td><td class="ok">✓ 2024.2+ (Community &amp; Ultimate)</td></tr>
+    </table>
+  </div>
+</section>
+
+<footer>
+  <div class="container">
+    <span>Elastic &amp; OpenSearch Studio — free and open source under the MIT License. Not an official Elastic or Amazon product.</span>
+    <span>
+      <a href="https://github.com/vijaytank/elastic-search">GitHub</a> ·
+      <a href="https://github.com/vijaytank/elastic-search/releases">Releases</a> ·
+      <a href="https://github.com/vijaytank/elastic-search/blob/develop/docs/USER_GUIDE.md">User Guide</a>
+    </span>
+  </div>
+</footer>
+
+</body>
+</html>
