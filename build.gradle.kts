@@ -31,10 +31,6 @@ dependencies {
 }
 
 intellijPlatform {
-    publishing {
-        // Used by the publishPlugin task in .github/workflows/release.yml; empty locally.
-        token = providers.environmentVariable("JETBRAINS_MARKETPLACE_TOKEN")
-    }
     pluginVerification {
         ides {
             val idesProp = System.getenv("PLUGIN_VERIFIER_IDES")

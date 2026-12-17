@@ -1,22 +1,16 @@
 # Release pipeline for Elastic & OpenSearch Studio
 #
 # Triggered by pushing a semver tag (v1.2.3). The tag version must have a
-# matching `## [x.y.z]` section in CHANGELOG.md. Builds the plugin, attaches
-# the distributable ZIP to a GitHub release with notes taken from the
-# CHANGELOG, and (optionally, via manual dispatch) publishes to JetBrains
-# Marketplace.
+# matching `## [x.y.z]` section in CHANGELOG.md. Builds the plugin and
+# attaches the distributable ZIP to a GitHub release with notes taken from
+# the CHANGELOG. Marketplace publishing is done manually by uploading the
+# released ZIP in the JetBrains Marketplace UI.
 name: Release
 
 on:
   push:
     tags:
       - 'v*'
-  workflow_dispatch:
-    inputs:
-      publish_to_marketplace:
-        description: 'Also publish to JetBrains Marketplace (requires JETBRAINS_MARKETPLACE_TOKEN secret)'
-        type: boolean
-        default: false
 
 permissions:
   contents: write
@@ -70,35 +64,3 @@ jobs:
           files: build/distributions/*.zip
           body_path: release-notes.md
           fail_on_unmatched_files: true
-
-  publish:
-    name: Publish to JetBrains Marketplace
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    needs: release
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_to_marketplace == true
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
-
-      - name: Derive plugin version from tag
-        run: echo "PLUGIN_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v5
-        with:
-          distribution: 'temurin'
-          java-version: 17
-          cache: 'gradle'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Make gradlew executable
-        run: chmod +x ./gradlew
-
-      - name: Publish plugin
-        run: ./gradlew publishPlugin -Pversion="${PLUGIN_VERSION}" --console=plain --no-daemon
-        env:
-          JETBRAINS_MARKETPLACE_TOKEN: ${{ secrets.JETBRAINS_MARKETPLACE_TOKEN }}
